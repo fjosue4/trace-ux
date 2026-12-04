@@ -454,6 +454,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/announcements/{id}/archive", s.auth(s.requireAdmin(s.handleArchiveAnnouncement)))
 	mux.HandleFunc("DELETE /api/announcements/comments/{id}", s.auth(s.requireAdmin(s.handleDeleteAnnouncementComment)))
 	mux.HandleFunc("GET /api/announcements/{id}/engagement", s.auth(s.handleAnnouncementEngagement))
+	mux.HandleFunc("POST /api/sites/{id}/announcement-images", s.auth(s.requireAdmin(s.handleUploadAnnouncementImage)))
 
 	// Support tickets. Staff can read and reply; only admins can archive.
 	mux.HandleFunc("GET /api/tickets", s.auth(s.handleListTickets))
@@ -470,6 +471,7 @@ func (s *Server) routes() http.Handler {
 	// site via the URL the admin registers (see cors below).
 	mux.HandleFunc("GET /api/config/{siteKey}", s.handleConfig)
 	mux.HandleFunc("GET /api/widget-icon/{siteKey}", s.handlePublicWidgetIcon)
+	mux.HandleFunc("GET /api/announcement-images/{file}", s.handlePublicAnnouncementImage)
 	mux.HandleFunc("POST /api/ingest/{siteKey}", s.handleIngest)
 	mux.HandleFunc("POST /api/feedback/{siteKey}/campaigns/{campaignKey}/eligibility", s.handleFeedbackCampaignEligibility)
 	mux.HandleFunc("POST /api/feedback/{siteKey}/deliveries/{token}/{action}", s.handleFeedbackCampaignDelivery)

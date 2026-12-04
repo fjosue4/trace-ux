@@ -1,0 +1,106 @@
+@use 'abstracts' as *;
+
+.md-editor {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid $line-strong;
+  border-radius: $radius-sm;
+  background: $field-bg;
+  transition: border-color $duration-fast $ease-out, box-shadow $duration-fast $ease-out;
+
+  &:focus-within {
+    border-color: $accent;
+    box-shadow: 0 0 0 3px $focus-ring;
+  }
+
+  &--dragging {
+    border-color: $accent;
+    border-style: dashed;
+    background: $accent-soft;
+  }
+
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem;
+    padding: .3rem;
+    border-bottom: 1px solid $line;
+  }
+
+  &__group {
+    display: flex;
+    gap: 1px;
+    padding-right: .25rem;
+    margin-right: .05rem;
+    border-right: 1px solid $line;
+  }
+
+  &__tool {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 .45rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: $ink-2;
+    font: inherit;
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover { background: $hover; color: $ink; }
+    &:focus-visible { outline: 2px solid $accent; outline-offset: 1px; }
+
+    &--bold { font-weight: 800; }
+    &--italic { font-style: italic; font-family: Georgia, serif; }
+    &--code { font-family: $font-mono; font-size: .72rem; }
+
+    &--image {
+      margin-left: auto;
+      border: 1px solid $line-strong;
+      background: $surface;
+      color: $ink;
+    }
+  }
+
+  // The wrapper draws the border and focus ring; the textarea is the bare
+  // writing surface inside it.
+  &__input.field-control {
+    height: auto;
+    min-height: 240px;
+    padding: .8rem .85rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    line-height: 1.6;
+    resize: vertical;
+
+    &:focus { box-shadow: none; outline: none; }
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .4rem .75rem;
+    border-top: 1px solid $line;
+    color: $muted;
+    font-size: .72rem;
+    font-weight: 400;
+  }
+
+  &__count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  &__count--low { color: $warn; }
+
+  &__error {
+    margin: 0;
+    padding: .45rem .75rem;
+    border-top: 1px solid $line;
+    color: $danger;
+    background: $danger-soft;
+    font-size: .75rem;
+    font-weight: 500;
+  }
+}

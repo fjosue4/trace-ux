@@ -1,0 +1,103 @@
+@use 'abstracts' as *;
+
+.announcement-editor-modal {
+  display: flex;
+  width: min(1120px, 100%);
+  height: min(860px, calc(100vh - 3rem));
+  flex-direction: column;
+  overflow: hidden;
+
+  .modal__head,
+  .modal__footer { flex: none; }
+
+  // Each column scrolls on its own, so the preview stays beside the text
+  // being written however long the post gets.
+  .modal__body { display: flex; min-height: 0; flex: 1; padding: 0; overflow: hidden; }
+
+  .modal__footer { align-items: center; }
+}
+
+.announcement-editor {
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+
+  &__main {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: 1.1rem;
+    padding: 1.2rem 1.3rem 1.5rem;
+    overflow-y: auto;
+  }
+
+  &__aside {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: .75rem;
+    padding: 1.2rem 1.3rem 1.5rem;
+    border-left: 1px solid $line;
+    background: $surface-2;
+    overflow-y: auto;
+  }
+
+  &__aside-title { font-size: .8rem; font-weight: 600; }
+
+  &__site {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+    color: $muted;
+    font-size: .8rem;
+
+    strong { color: $ink; font-weight: 600; }
+  }
+
+  &__title.field-control { height: 42px; font-size: 1.05rem; font-weight: 600; }
+
+  &__field { display: flex; flex-direction: column; gap: .35rem; }
+
+  &__row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+
+  &__summary.field-control { height: auto; min-height: 64px; padding: .6rem .75rem; resize: vertical; }
+
+  &__advanced {
+    border: 1px solid $line;
+    border-radius: $radius-sm;
+
+    > summary {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .65rem .8rem;
+      color: $ink-2;
+      font-size: .8rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:focus-visible { outline: 2px solid $accent; outline-offset: 2px; border-radius: $radius-sm; }
+    }
+
+    &[open] > summary { border-bottom: 1px solid $line; }
+    > .internal-headers { padding: .8rem; }
+  }
+
+  &__save-hint { margin-right: auto; color: $muted; font-size: .75rem; }
+}
+
+@media (max-width: 860px) {
+  .announcement-editor-modal { height: calc(100vh - 1rem); }
+  .modal-backdrop:has(.announcement-editor-modal) { padding: .5rem; }
+  .announcement-editor-modal .modal__body { overflow-y: auto; }
+  .announcement-editor { grid-template-columns: minmax(0, 1fr); }
+  .announcement-editor__main,
+  .announcement-editor__aside { overflow: visible; }
+  .announcement-editor__aside { border-top: 1px solid $line; border-left: 0; }
+  .announcement-editor__row { grid-template-columns: minmax(0, 1fr); }
+  .announcement-editor__save-hint { display: none; }
+}

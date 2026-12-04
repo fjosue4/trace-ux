@@ -766,6 +766,28 @@ var migrations = []string{
 	CREATE INDEX IF NOT EXISTS idx_session_views_session
 		ON session_views(session_id);
 	`,
+	// v32: images uploaded into announcement bodies. Addressed by a random key
+	// rather than the row id so a draft's images cannot be enumerated, and
+	// kept apart from announcements because one image may be reused across
+	// several posts; unreferenced rows are collected by
+	// DeleteOrphanAnnouncementImages. small/medium are downscaled copies made
+	// at upload (NULL when the original is already that narrow, or a GIF).
+	`
+	CREATE TABLE IF NOT EXISTS announcement_images (
+		id         INTEGER PRIMARY KEY,
+		key        TEXT    NOT NULL UNIQUE,
+		site_id    INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+		mime       TEXT    NOT NULL,
+		bytes      BLOB    NOT NULL,
+		small      BLOB,
+		medium     BLOB,
+		width      INTEGER NOT NULL,
+		height     INTEGER NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_announcement_images_site
+		ON announcement_images(site_id, created_at);
+	`,
 }
 
 const sessionSearchMigrationVersion = 28

@@ -1,0 +1,29 @@
+@use 'abstracts' as *;
+
+.internal-headers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .55rem;
+
+  &__help {
+    margin: 0;
+    color: $muted;
+    font-size: .75rem;
+    line-height: 1.45;
+
+    code { color: $ink-2; }
+  }
+
+  &__row {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: .55rem;
+    align-items: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .internal-headers__row { grid-template-columns: minmax(0, 1fr); }
+}

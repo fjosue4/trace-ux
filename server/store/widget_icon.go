@@ -33,7 +33,9 @@ const (
 	minWidgetIconPixels = 16
 )
 
-var widgetIconMIME = map[string]string{
+// rasterImageMIME maps the formats image.DecodeConfig recognises to the MIME
+// type served back. It is the whole allow-list for uploaded images.
+var rasterImageMIME = map[string]string{
 	"png":  "image/png",
 	"jpeg": "image/jpeg",
 	"gif":  "image/gif",
@@ -62,7 +64,7 @@ func DecodeWidgetIcon(raw []byte) (mime string, width, height int, err error) {
 	if err != nil {
 		return "", 0, 0, errUnsupportedIcon
 	}
-	mime, ok := widgetIconMIME[format]
+	mime, ok := rasterImageMIME[format]
 	if !ok {
 		return "", 0, 0, errUnsupportedIcon
 	}

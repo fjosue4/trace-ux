@@ -125,6 +125,13 @@ func main() {
 			if err := db.DeleteExpiredDemoReplayTokens(time.Now().Unix()); err != nil {
 				log.Printf("demo replay gc: %v", err)
 			}
+			// A day of grace covers an image pasted into a draft that has
+			// not been saved yet.
+			if n, err := db.DeleteOrphanAnnouncementImages(time.Now().Add(-24 * time.Hour).Unix()); err != nil {
+				log.Printf("announcement images gc: %v", err)
+			} else if n > 0 {
+				log.Printf("announcement images gc: removed %d unused images", n)
+			}
 			time.Sleep(6 * time.Hour)
 		}
 	}()
