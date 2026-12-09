@@ -127,6 +127,57 @@ type serviceLogIngestRequest struct {
 	Logs []store.ServiceLogEntry `json:"logs"`
 }
 
+const serviceLogIngestPath = "/api/logs/ingest"
+
+// serviceLogPreflight answers the browser's CORS preflight for service log
+// ingest. A preflight carries no key, so it is granted when any active service
+// that opted in to browser logs accepts this origin; the key is checked again
+// on the real request. Anything else (no Origin, non-preflight, origin no
+// service accepts) is handled exactly as before browser logs existed.
+func (s *Server) serviceLogPreflight(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	origin := r.Header.Get("Origin")
+	if r.Method != http.MethodOptions || origin == "" {
+		next.ServeHTTP(w, r)
+		return
+	}
+	allowed, err := s.store.BrowserLogOriginAllowed(origin)
+	if err != nil {
+		log.Printf("browser logs preflight: %v", err)
+	}
+	if err != nil || !allowed {
+		next.ServeHTTP(w, r)
+		return
+	}
+	setServiceLogCORSHeaders(w, origin)
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Encoding, X-TraceUX-Service-Key, X-TraceUX-Log-Key, Authorization")
+	w.Header().Set("Access-Control-Max-Age", "86400")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func setServiceLogCORSHeaders(w http.ResponseWriter, origin string) {
+	w.Header().Set("Access-Control-Allow-Origin", origin)
+	w.Header().Add("Vary", "Origin")
+}
+
+// grantServiceLogCORS lets the browser read the ingest response only when this
+// key's own service opted in to browser logs for the calling origin. Requests
+// without an Origin (servers, scripts) are untouched.
+func (s *Server) grantServiceLogCORS(w http.ResponseWriter, r *http.Request, service store.Service) {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return
+	}
+	allowed, err := s.store.ServiceAllowsBrowserOrigin(service, origin)
+	if err != nil {
+		log.Printf("browser logs origin check: %v", err)
+		return
+	}
+	if allowed {
+		setServiceLogCORSHeaders(w, origin)
+	}
+}
+
 // handleServiceLogIngest is intentionally independent from tracker ingest.
 // The generated service key identifies both the site and service; callers may
 // use either the dedicated header or a Bearer token.
@@ -141,6 +192,7 @@ func (s *Server) handleServiceLogIngest(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusUnauthorized, "invalid service key")
 		return
 	}
+	s.grantServiceLogCORS(w, r, service)
 	s.initSecurity()
 	if !s.ingestIPLimiter.allow("ip:"+s.clientIP(r)) || !s.ingestSiteLimiter.allow(fmt.Sprintf("logs-service:%d", service.ID)) {
 		writeRateLimited(w, "log ingest rate limit exceeded")

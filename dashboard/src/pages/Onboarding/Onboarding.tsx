@@ -241,6 +241,7 @@ export default function Onboarding() {
                     {current === 'services' && (
                       <ServicesTab
                         siteId={siteId}
+                        siteUrl={hub.detail.site.url}
                         isAdmin
                         legacyPerformanceKeys={hub.detail.performance_keys}
                         siteSeverities={(hub.draft.logs.severities ?? [hub.draft.logs.minimum_severity ?? 'error']).filter(Boolean)}

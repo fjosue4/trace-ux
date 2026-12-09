@@ -1,100 +1,72 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, LogSeverity, PerformanceKey, Service } from '../../../../api';
+import Badge from '../../../../components/ui/Badge';
 import Button from '../../../../components/ui/Button';
 import Card from '../../../../components/ui/Card';
+import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
 import EmptyState from '../../../../components/ui/EmptyState';
 import Loading from '../../../../components/ui/Loading';
 import Notice from '../../../../components/ui/Notice';
-import Switch from '../../../../components/ui/Switch';
-import { Field, Input, Select } from '../../../../components/ui/fields';
+import Table from '../../../../components/ui/Table';
 import { Icon } from '../../../../components/ui/Icon';
 import { fmtTime } from '../../../../lib/format';
-
-const severityOptions: Array<{ value: LogSeverity; label: string }> = [
-  { value: 'debug', label: 'Debug' },
-  { value: 'info', label: 'Info' },
-  { value: 'warn', label: 'Warnings' },
-  { value: 'error', label: 'Errors' },
-];
+import { errorMessage, lastUsedLabel, ServiceUpdate } from './helpers';
+import { AddServiceModal } from './subcomponents/AddServiceModal';
+import { ServicePanel } from './subcomponents/ServicePanel';
+import { SetupGuide } from './subcomponents/SetupGuide';
 
 type Props = {
   siteId: number;
+  siteUrl: string;
   isAdmin: boolean;
   siteSeverities: LogSeverity[];
   legacyPerformanceKeys: PerformanceKey[];
 };
 
-export function ServicesTab({ siteId, isAdmin, siteSeverities, legacyPerformanceKeys }: Props) {
+export function ServicesTab({ siteId, siteUrl, isAdmin, siteSeverities, legacyPerformanceKeys }: Props) {
   const [services, setServices] = useState<Service[] | null>(null);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
-  const [newKey, setNewKey] = useState<{ service: string; value: string } | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [copiedExample, setCopiedExample] = useState<'logs' | 'performance' | null>(null);
+  const [rotatedKey, setRotatedKey] = useState<{ serviceId: number; value: string } | null>(null);
   const [legacyKeys, setLegacyKeys] = useState<PerformanceKey[]>(legacyPerformanceKeys);
+  const [legacyToRemove, setLegacyToRemove] = useState<PerformanceKey | null>(null);
+  const [legacyBusy, setLegacyBusy] = useState(false);
 
   useEffect(() => {
     setLegacyKeys(legacyPerformanceKeys);
   }, [legacyPerformanceKeys]);
 
-  async function load() {
+  async function load(select?: number) {
     try {
-      setServices(await api.listServices(siteId));
+      const list = await api.listServices(siteId);
+      setServices(list);
+      setSelectedId((current) => {
+        const wanted = select ?? current;
+        return list.some((service) => service.id === wanted) ? (wanted as number) : (list[0]?.id ?? null);
+      });
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load services.');
+      setError(errorMessage(e, "Couldn't load services."));
     }
   }
 
   useEffect(() => {
     setServices(null);
-    setNewKey(null);
+    setSelectedId(null);
+    setRotatedKey(null);
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteId]);
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    setBusy(true);
+  async function update(service: Service, changes: ServiceUpdate) {
     setError('');
     try {
-      const result = await api.createService(siteId, name.trim());
-      setName('');
-      setNewKey({ service: result.service.name, value: result.api_key });
-      await load();
+      await api.updateService(siteId, service.id, changes);
+      await load(service.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create service.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function copyKey() {
-    if (!newKey) return;
-    await navigator.clipboard.writeText(newKey.value);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
-  }
-
-  async function copyExample(kind: 'logs' | 'performance', example: string) {
-    try {
-      await navigator.clipboard.writeText(example);
-      setCopiedExample(kind);
-      window.setTimeout(() => setCopiedExample((current) => (current === kind ? null : current)), 1600);
-    } catch {
-      setError('Could not copy the example.');
-    }
-  }
-
-  async function update(service: Service, update: Pick<Service, 'name' | 'inherit_severities' | 'severities'>) {
-    setError('');
-    try {
-      await api.updateService(siteId, service.id, update);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not update service.');
+      setError(errorMessage(e, "Couldn't save the service."));
       throw e;
     }
   }
@@ -103,10 +75,10 @@ export function ServicesTab({ siteId, isAdmin, siteSeverities, legacyPerformance
     setError('');
     try {
       const result = await api.rotateServiceKey(siteId, service.id);
-      setNewKey({ service: service.name, value: result.api_key });
-      await load();
+      setRotatedKey({ serviceId: service.id, value: result.api_key });
+      await load(service.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not rotate the service key.');
+      setError(errorMessage(e, "Couldn't rotate the key."));
     }
   }
 
@@ -114,119 +86,117 @@ export function ServicesTab({ siteId, isAdmin, siteSeverities, legacyPerformance
     setError('');
     try {
       await api.revokeServiceKey(siteId, service.id);
-      await load();
+      if (rotatedKey?.serviceId === service.id) setRotatedKey(null);
+      await load(service.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not revoke the service key.');
+      setError(errorMessage(e, "Couldn't revoke the key."));
     }
   }
 
-  async function removeLegacyKey(key: PerformanceKey) {
-    if (!window.confirm(`Remove legacy performance key ${key.key_hint}? Any backend using it will stop sending performance data.`)) return;
+  async function removeLegacyKey() {
+    if (!legacyToRemove) return;
+    setLegacyBusy(true);
     setError('');
     try {
-      await api.deletePerformanceKey(siteId, key.id);
-      setLegacyKeys((keys) => keys.filter((item) => item.id !== key.id));
+      await api.deletePerformanceKey(siteId, legacyToRemove.id);
+      setLegacyKeys((keys) => keys.filter((item) => item.id !== legacyToRemove.id));
+      setLegacyToRemove(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not remove the legacy performance key.');
+      setError(errorMessage(e, "Couldn't remove the legacy key."));
+    } finally {
+      setLegacyBusy(false);
     }
   }
 
-  const logsExample = `curl -X POST "${location.origin}/api/logs/ingest" \\
-  -H "Content-Type: application/json" \\
-  -H "X-TraceUX-Service-Key: $TRACE_UX_SERVICE_KEY" \\
-  -d '{"logs":[{"severity":"error","message":"Payment request failed","environment":"production","extra":{"request_id":"req_123","status_code":502}}]}'`;
-  const performanceExample = `curl -X POST "${location.origin}/api/performance/ingest" \\
-  -H "Content-Type: application/json" \\
-  -H "X-TraceUX-Service-Key: $TRACE_UX_SERVICE_KEY" \\
-  -d '{"observations":[{"environment":"production","version":"1.4.0","endpoint":"GET /orders","duration_ms":184,"status_code":200}]}'`;
+  const selected = services?.find((service) => service.id === selectedId) ?? null;
 
   return (
     <div className="services-tab">
-      <Card className="services-intro">
-        <div className="services-intro__head">
-          <div>
-            <h2>Services</h2>
-            <p className="muted small">
-              Connect a backend or external service once, then use the same revocable API key for
-              logs and performance. The key identifies both this site and the service automatically.
-            </p>
-          </div>
-          {isAdmin && (
-            <form className="services-create" onSubmit={create}>
-              <Input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Service name"
-                maxLength={100}
-                aria-label="Service name"
-              />
-              <Button type="submit" disabled={busy || !name.trim()}>
-                <Icon name="plus" size={13} />
-                {busy ? 'Creating…' : 'Add service'}
-              </Button>
-            </form>
-          )}
-        </div>
-        <div className="services-examples">
-          <div>
-            <div className="services-examples__head">
-              <strong>Send logs</strong>
-              <Button variant="ghost" size="sm" onClick={() => copyExample('logs', logsExample)}>
-                <Icon name={copiedExample === 'logs' ? 'check' : 'copy'} size={13} /> {copiedExample === 'logs' ? 'Copied' : 'Copy'}
-              </Button>
-            </div>
-            <pre>{logsExample}</pre>
-          </div>
-          <div>
-            <div className="services-examples__head">
-              <strong>Send performance</strong>
-              <div className="services-examples__actions">
-                <Link to="/performance">Open Performance</Link>
-                <Button variant="ghost" size="sm" onClick={() => copyExample('performance', performanceExample)}>
-                  <Icon name={copiedExample === 'performance' ? 'check' : 'copy'} size={13} /> {copiedExample === 'performance' ? 'Copied' : 'Copy'}
-                </Button>
-              </div>
-            </div>
-            <pre>{performanceExample}</pre>
-          </div>
-        </div>
-      </Card>
-
       {error && <Notice tone="error">{error}</Notice>}
-
-      {newKey && (
-        <Notice tone="success">
-          <div className="service-new-key">
-            <span><strong>{newKey.service} key created.</strong> Use it for logs and performance. Copy it now; the full value is shown only once.</span>
-            <code>{newKey.value}</code>
-            <Button variant="secondary" size="sm" onClick={copyKey}>
-              <Icon name={copied ? 'check' : 'copy'} size={13} /> {copied ? 'Copied' : 'Copy key'}
-            </Button>
-          </div>
-        </Notice>
-      )}
 
       {services === null ? (
         <Loading />
       ) : services.length === 0 ? (
-        <EmptyState
-          title="No services yet"
-          description="Add a backend or external service to generate one key for logs and performance."
-          icon={<Icon name="code" size={20} />}
-        />
+        <Card>
+          <EmptyState
+            title="Connect your first service"
+            description="A service gets one key for sending logs and performance data from a backend, worker or web app."
+            icon={<Icon name="code" size={20} />}
+            action={
+              isAdmin ? (
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  <Icon name="plus" size={13} /> Add service
+                </Button>
+              ) : undefined
+            }
+          />
+          <SetupGuide />
+        </Card>
       ) : (
-        <div className="services-list">
-          {services.map((service) => (
-            <ServiceCard
-              key={service.id}
-              service={service}
+        <div className="services-layout">
+          <Card className="services-list-card">
+            <div className="services-list-card__head">
+              <div>
+                <h2>
+                  Services <span className="muted">{services.length}</span>
+                </h2>
+                <span className="muted small">
+                  One revocable key per service for logs and <Link to="/performance">performance</Link>.
+                </span>
+              </div>
+              {isAdmin && (
+                <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
+                  <Icon name="plus" size={13} /> Add service
+                </Button>
+              )}
+            </div>
+            <Table headers={['Name', 'Key', 'Status', 'Last used']} headerClassNames={[undefined, 'col-fit services-col-key', 'col-fit', 'col-fit services-col-used']}>
+              {services.map((service) => (
+                <tr
+                  key={service.id}
+                  className={`is-clickable services-row${service.id === selectedId ? ' is-selected' : ''}`}
+                  onClick={() => setSelectedId(service.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setSelectedId(service.id);
+                    }
+                  }}
+                  tabIndex={0}
+                  aria-selected={service.id === selectedId}
+                >
+                  <td>
+                    <span className="services-row__name">
+                      {service.name}
+                      {service.browser_logs && <span className="services-row__tag">Browser</span>}
+                    </span>
+                  </td>
+                  <td className="col-fit services-col-key">
+                    <code className="muted">{service.key_hint}</code>
+                  </td>
+                  <td className="col-fit">
+                    <Badge tone={service.revoked_at ? 'danger' : 'accent'}>{service.revoked_at ? 'Revoked' : 'Active'}</Badge>
+                  </td>
+                  <td className="col-fit muted services-col-used">{lastUsedLabel(service)}</td>
+                </tr>
+              ))}
+            </Table>
+            <SetupGuide />
+          </Card>
+
+          {selected && (
+            <ServicePanel
+              key={selected.id}
+              service={selected}
               isAdmin={isAdmin}
+              siteUrl={siteUrl}
               siteSeverities={siteSeverities}
+              newKey={rotatedKey?.serviceId === selected.id ? rotatedKey.value : null}
               onUpdate={update}
               onRotate={rotate}
               onRevoke={revoke}
             />
-          ))}
+          )}
         </div>
       )}
 
@@ -234,20 +204,17 @@ export function ServicesTab({ siteId, isAdmin, siteSeverities, legacyPerformance
         <Card className="legacy-keys">
           <div className="legacy-keys__head">
             <strong>Legacy performance keys</strong>
-            <span className="muted small">
-              Site-level keys from before services still send performance data to the site-addressed
-              endpoint. Move those backends to a service key, then remove these.
-            </span>
+            <span className="muted small">Site-level keys from before services. Move those backends to a service key, then remove these.</span>
           </div>
           <div className="legacy-keys__rows">
             {legacyKeys.map((key) => (
               <div className="legacy-keys__row" key={key.id}>
                 <code>{key.key_hint}</code>
                 <span className="muted small">
-                  Created {fmtTime(key.created_at)} · {key.last_used_at ? `Last used ${fmtTime(key.last_used_at)}` : 'Not used yet'}
+                  Created {fmtTime(key.created_at)} · {key.last_used_at ? `Last used ${fmtTime(key.last_used_at)}` : 'Never used'}
                 </span>
                 {isAdmin && (
-                  <Button variant="dangerGhost" size="sm" onClick={() => removeLegacyKey(key)}>
+                  <Button variant="dangerGhost" size="sm" onClick={() => setLegacyToRemove(key)}>
                     <Icon name="trash" size={13} /> Remove
                   </Button>
                 )}
@@ -256,111 +223,18 @@ export function ServicesTab({ siteId, isAdmin, siteSeverities, legacyPerformance
           </div>
         </Card>
       )}
+
+      <AddServiceModal open={adding} siteId={siteId} siteUrl={siteUrl} onClose={() => setAdding(false)} onCreated={(serviceId) => load(serviceId)} />
+
+      <ConfirmDialog
+        open={legacyToRemove !== null}
+        title="Remove legacy performance key?"
+        description={`Any backend still using ${legacyToRemove?.key_hint ?? 'this key'} stops sending performance data.`}
+        confirmLabel="Remove key"
+        busy={legacyBusy}
+        onConfirm={removeLegacyKey}
+        onClose={() => setLegacyToRemove(null)}
+      />
     </div>
-  );
-}
-
-function ServiceCard({
-  service,
-  isAdmin,
-  siteSeverities,
-  onUpdate,
-  onRotate,
-  onRevoke,
-}: {
-  service: Service;
-  isAdmin: boolean;
-  siteSeverities: LogSeverity[];
-  onUpdate: (service: Service, update: Pick<Service, 'name' | 'inherit_severities' | 'severities'>) => Promise<void>;
-  onRotate: (service: Service) => Promise<void>;
-  onRevoke: (service: Service) => Promise<void>;
-}) {
-  const [name, setName] = useState(service.name);
-  const [inherit, setInherit] = useState(service.inherit_severities);
-  const [severities, setSeverities] = useState<LogSeverity[]>(service.severities);
-  const [saving, setSaving] = useState(false);
-  const effective = inherit ? siteSeverities : severities;
-  const dirty = name.trim() !== service.name || inherit !== service.inherit_severities ||
-    JSON.stringify(severities) !== JSON.stringify(service.severities);
-
-  useEffect(() => {
-    setName(service.name);
-    setInherit(service.inherit_severities);
-    setSeverities(service.severities);
-  }, [service]);
-
-  async function save() {
-    setSaving(true);
-    try {
-      await onUpdate(service, { name: name.trim(), inherit_severities: inherit, severities });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Card className="service-card">
-      <div className="service-card__head">
-        <div>
-          <strong>{service.name}</strong>
-          <span className="muted small">
-            <code>{service.key_hint}</code> · Created {fmtTime(service.created_at)} ·{' '}
-            {service.revoked_at ? `Revoked ${fmtTime(service.revoked_at)}` : service.last_used_at ? `Last used ${fmtTime(service.last_used_at)}` : 'Not used yet'}
-          </span>
-        </div>
-        <span className={`chip${service.revoked_at ? '' : ' chip--accent'}`}>
-          {service.revoked_at ? 'Revoked' : 'Active'}
-        </span>
-      </div>
-
-      <div className="service-card__fields">
-        <Field label="Service name">
-          <Input value={name} onChange={(event) => setName(event.target.value)} disabled={!isAdmin} maxLength={100} />
-        </Field>
-        <div className="field service-severity-field">
-          <div className="service-severity-field__head">
-            <span className="field-label">Log severity levels</span>
-            <Switch
-              checked={inherit}
-              disabled={!isAdmin}
-              onChange={(value) => {
-                if (!value && inherit) setSeverities(siteSeverities);
-                setInherit(value);
-              }}
-              label="Use site levels"
-            />
-          </div>
-          <Select
-            multiple
-            value={effective}
-            disabled={!isAdmin || inherit}
-            emptyLabel="No levels selected"
-            options={severityOptions}
-            onChange={(value) => setSeverities(value as LogSeverity[])}
-          />
-          <span className="field-hint">
-            {inherit
-              ? `Using this site's levels: ${effective.join(', ') || 'none'}. Turn off to customize.`
-              : 'Custom levels for this service.'}
-          </span>
-        </div>
-      </div>
-
-      {isAdmin && (
-        <div className="service-card__actions">
-          <div>
-            <Button variant="primary" size="sm" disabled={!dirty || saving || !name.trim()} onClick={save}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => onRotate(service)}>
-              {service.revoked_at ? 'Generate new key' : 'Rotate key'}
-            </Button>
-            {!service.revoked_at && (
-              <Button variant="dangerGhost" size="sm" onClick={() => onRevoke(service)}>Revoke key</Button>
-            )}
-          </div>
-        </div>
-      )}
-    </Card>
   );
 }
