@@ -788,6 +788,12 @@ var migrations = []string{
 	CREATE INDEX IF NOT EXISTS idx_announcement_images_site
 		ON announcement_images(site_id, created_at);
 	`,
+	// v33: a service key may opt in to browser logs (CORS on /api/logs/ingest).
+	// Every existing key stays server-only until an admin turns it on.
+	`
+	ALTER TABLE services ADD COLUMN browser_logs INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE services ADD COLUMN browser_origins TEXT NOT NULL DEFAULT '[]';
+	`,
 }
 
 const sessionSearchMigrationVersion = 28

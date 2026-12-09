@@ -128,16 +128,17 @@
 // the card's own title goes, its chrome flattens into the step card, and the
 // empty state shrinks to one line instead of a tall placeholder.
 .onboarding__body {
-  .services-intro {
+  .services-tab > .card:first-child,
+  .services-list-card {
     padding: 0;
     border: 0;
     background: none;
     box-shadow: none;
   }
 
-  .services-intro__head { justify-content: flex-start; }
-  .services-intro__head > div:first-child { display: none; }
-  .services-create { width: min(100%, 420px); }
+  .services-list-card__head > div:first-child { display: none; }
+  .services-layout { grid-template-columns: minmax(0, 1fr); }
+  .service-panel { position: static; }
 
   .empty {
     flex-direction: row;

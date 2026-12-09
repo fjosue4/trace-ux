@@ -141,6 +141,7 @@ export default function SiteDetail() {
       {activeTab === 'services' && (
         <ServicesTab
           siteId={id}
+          siteUrl={site.url}
           isAdmin={isAdmin}
           legacyPerformanceKeys={detail.performance_keys}
           siteSeverities={(draft?.logs.severities ?? [draft?.logs.minimum_severity ?? 'error']).filter(Boolean)}
