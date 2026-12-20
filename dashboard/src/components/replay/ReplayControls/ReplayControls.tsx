@@ -36,7 +36,7 @@ export default function ReplayControls({
             aria-label="Rewind 15 seconds"
             title="Rewind 15 seconds"
           >
-            <Icon name="rewind15" size={24} />
+            <Icon name="rewind15" size={20} />
           </button>
 
           <button
@@ -57,7 +57,7 @@ export default function ReplayControls({
             aria-label="Forward 15 seconds"
             title="Forward 15 seconds"
           >
-            <Icon name="forward15" size={24} />
+            <Icon name="forward15" size={20} />
           </button>
         </div>
 
