@@ -794,6 +794,21 @@ var migrations = []string{
 	ALTER TABLE services ADD COLUMN browser_logs INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE services ADD COLUMN browser_origins TEXT NOT NULL DEFAULT '[]';
 	`,
+	// v34: when and from where each dashboard user was last active, for the
+	// admin Team list. One row per device and country; never what they viewed.
+	// Separate from auth_sessions so signing out does not erase it.
+	`
+	CREATE TABLE IF NOT EXISTS user_activity (
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		browser    TEXT    NOT NULL,
+		os         TEXT    NOT NULL,
+		device     TEXT    NOT NULL,
+		country    TEXT    NOT NULL DEFAULT '',
+		first_seen INTEGER NOT NULL,
+		last_seen  INTEGER NOT NULL,
+		PRIMARY KEY (user_id, browser, os, device, country)
+	);
+	`,
 }
 
 const sessionSearchMigrationVersion = 28

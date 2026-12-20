@@ -10,9 +10,15 @@ export async function requestResponse(path: string, init?: RequestInit): Promise
   const res = await fetch(path, {
     credentials: 'same-origin',
     ...init,
-    // JSON is the default for bodies, but a caller sending binary (the widget
-    // icon upload) supplies its own Content-Type and must win.
-    headers: init?.body ? { 'Content-Type': 'application/json', ...init?.headers } : init?.headers,
+    headers: {
+      // JSON is the default for bodies, but a caller sending binary (the widget
+      // icon upload) supplies its own Content-Type and must win.
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      // A hidden tab that keeps polling is not someone using TraceUX; the
+      // server leaves these requests out of the team's "last seen".
+      ...(document.visibilityState === 'hidden' ? { 'X-TraceUX-Background': '1' } : {}),
+      ...init?.headers,
+    },
   });
   if (res.status === 401) {
     throw new ApiError(401, 'unauthorized');

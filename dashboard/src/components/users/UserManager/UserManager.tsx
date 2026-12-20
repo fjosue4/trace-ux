@@ -17,11 +17,16 @@ export default function UserManager({ currentUsername }: UserManagerProps) {
 
   return (
     <motion.div className="user-manager" variants={fadeUp} initial="hidden" animate="visible">
-      <div className="row row--between">
-        <p className="muted small">
-          Admins manage users and sites; viewers browse sites, sessions and replays. Changing a
-          password or role signs that user out everywhere. You cannot remove the user you are signed in as.
-        </p>
+      <div className="user-manager__head">
+        <div>
+          <h3>
+            Team
+            {users && <span className="user-manager__count">{users.length}</span>}
+          </h3>
+          <p className="muted small">
+            Admins manage users and sites; viewers can only browse. Changing a role or password signs that person out.
+          </p>
+        </div>
         <Button size="sm" onClick={() => setAdding(true)}>
           <Icon name="plus" size={13} />
           Add user
@@ -36,7 +41,12 @@ export default function UserManager({ currentUsername }: UserManagerProps) {
       {users === null ? (
         <Notice tone="info">Loading users…</Notice>
       ) : (
-        <Table className="users-table" fixed widths={['25%', '18%', '22%', '35%']} headers={['User', 'Role', 'Created', '']}>
+        <Table
+          className="users-table"
+          fixed
+          widths={['28%', '14%', '15%', '20%', '14%', '9%']}
+          headers={['User', 'Role', 'Last seen', 'Device', 'Location', '']}
+        >
           {users.map((u) => (
             <UserRow key={u.id} user={u} currentUsername={currentUsername} onEvent={onEvent} onChanged={load} />
           ))}

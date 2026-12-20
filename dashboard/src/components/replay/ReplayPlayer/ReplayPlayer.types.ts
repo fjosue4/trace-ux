@@ -54,7 +54,8 @@ export type ReplayPlayerProps = {
   fallbackW?: number;
   fallbackH?: number;
   onTimeChange?: (offsetMs: number) => void;
-  onSeekOutsideBuffer?: (offsetMs: number) => void;
+  /** `play` asks the loader to carry on playing once it has landed. */
+  onSeekOutsideBuffer?: (offsetMs: number, play: boolean) => void;
   /**
    * True length of the recording, from the seek index. The player only knows
    * about the events it holds, so with windowed loading its own metadata would

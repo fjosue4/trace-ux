@@ -385,9 +385,9 @@ export function useReplay() {
     });
   };
 
-  const onSeekOutsideBuffer = useCallback((offsetMs: number) => {
+  const onSeekOutsideBuffer = useCallback((offsetMs: number, play: boolean) => {
     setCurrentTime(offsetMs);
-    runSeek.current(offsetMs, false);
+    runSeek.current(offsetMs, play);
   }, []);
 
   // Apply a deferred seek once the repositioned player has been built.

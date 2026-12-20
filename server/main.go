@@ -75,6 +75,7 @@ func main() {
 		secret: secret,
 		static: newStaticHandler(cfg),
 	}
+	defer srv.userActivityWrites.Wait()
 	defer srv.closeSessionExports()
 
 	// Disk budget backstop. Separate from the 6-hour retention loop and much

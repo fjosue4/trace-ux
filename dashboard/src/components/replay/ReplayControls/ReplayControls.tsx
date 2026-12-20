@@ -4,6 +4,8 @@ import { SpeedControl } from './subcomponents/SpeedControl';
 import { SkipInactive } from './subcomponents/SkipInactive';
 import { ReplayControlsProps } from './ReplayControls.types';
 
+const SKIP_MS = 15_000;
+
 export default function ReplayControls({
   currentTime,
   duration,
@@ -15,6 +17,7 @@ export default function ReplayControls({
   isFullscreen,
   playDisabled = false,
   onSeek,
+  onSkip,
   onTogglePlay,
   onSpeedChange,
   onToggleSkipInactive,
@@ -25,16 +28,38 @@ export default function ReplayControls({
       <Timeline currentTime={currentTime} duration={duration} inactivePeriods={inactivePeriods} onSeek={onSeek} />
 
       <div className="replay-controls__toolbar">
-        <button
-          type="button"
-          className="replay-control-btn replay-control-btn--play"
-          onClick={onTogglePlay}
-          disabled={playDisabled}
-          aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
-          title={isPlaying ? 'Pause' : 'Play'}
-        >
-          <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
-        </button>
+        <div className="replay-controls__transport">
+          <button
+            type="button"
+            className="replay-control-btn"
+            onClick={() => onSkip(-SKIP_MS)}
+            aria-label="Rewind 15 seconds"
+            title="Rewind 15 seconds"
+          >
+            <Icon name="rewind15" size={24} />
+          </button>
+
+          <button
+            type="button"
+            className="replay-control-btn replay-control-btn--play"
+            onClick={onTogglePlay}
+            disabled={playDisabled}
+            aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
+            title={isPlaying ? 'Pause' : 'Play'}
+          >
+            <Icon name={isPlaying ? 'pause' : 'play'} size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="replay-control-btn"
+            onClick={() => onSkip(SKIP_MS)}
+            aria-label="Forward 15 seconds"
+            title="Forward 15 seconds"
+          >
+            <Icon name="forward15" size={24} />
+          </button>
+        </div>
 
         <SpeedControl speed={speed} onSpeedChange={onSpeedChange} />
 

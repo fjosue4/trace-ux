@@ -1,11 +1,22 @@
-// Kept as plain global CSS (not a CSS module): `.user-manager` is targeted by
-// Settings.css as a descendant selector.
-.user-manager { display: flex; flex-direction: column; gap: 0.4rem; }
+@use 'abstracts' as *;
 
-@media (max-width: 640px) {
-  .user-manager > .row--between {
-    flex-direction: column;
+.user-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+
+  &__head {
+    display: flex;
     align-items: flex-start;
-    .btn { align-self: flex-start; }
+    justify-content: space-between;
+    gap: 1.25rem;
+
+    p { margin: 0.3rem 0 0; }
+    .btn { flex: none; }
   }
+  &__count { margin-left: 0.4rem; color: $muted; font-weight: 400; font-variant-numeric: tabular-nums; }
 }
+
+// Cards leave no room for six columns on a phone: keep the dense-table minimum
+// and let the table scroll inside its box, wide enough for two-line cells.
+.users-table .table { min-width: 820px; }

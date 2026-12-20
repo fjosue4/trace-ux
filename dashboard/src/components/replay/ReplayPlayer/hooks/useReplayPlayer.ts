@@ -119,6 +119,9 @@ export function useReplayPlayer(
   // them to the loader made it decide on the old position -- it rebuilt the
   // window the operator had just left, re-requesting that keyframe.
   const awaitingLanding = useRef(false);
+  // Whether the jump being loaded should play on landing. A 15-second skip
+  // keeps watching; dragging the scrubber or picking an action stays paused.
+  const resumeOnLanding = useRef(false);
   const [isPlaying, setIsPlaying] = useState(autoplay);
   const [skipInactive, setSkipInactive] = useState(!durationMs);
   const [isSkipping, setIsSkipping] = useState(false);
@@ -438,7 +441,7 @@ export function useReplayPlayer(
   }, [events, firstTs]);
 
   const seekToOffset = useCallback(
-    (offsetMs: number, play = isPlaying, fromLoader = false) => {
+    (offsetMs: number, play = isPlaying, fromLoader = false, resumeOutside = false) => {
       const wrapper = player.current;
       if (!wrapper) return;
       waitingAtBufferEnd.current = null;
@@ -464,10 +467,11 @@ export function useReplayPlayer(
         // Order matters: pausing makes rrweb report its position, and the
         // loader must already know about this seek when that report arrives.
         awaitingLanding.current = true;
+        resumeOnLanding.current = resumeOutside;
         wantsToPlay.current = false;
         setIsPlaying(false);
         setCurrentTimeState(target);
-        onSeekOutsideBuffer?.(target);
+        onSeekOutsideBuffer?.(target, resumeOutside);
         wrapper.pause?.();
         return;
       }
@@ -540,6 +544,16 @@ export function useReplayPlayer(
     seekToOffset(Math.min(Math.max(0, offsetMs), duration || Number.MAX_SAFE_INTEGER));
   }
 
+  // Jump relative to the playhead without interrupting playback, including
+  // when the target still has to be loaded and when skips are clicked in a row.
+  function skipBy(deltaMs: number) {
+    // State is throttled during playback; the running clock is exact.
+    const from = isPlaying ? builtWindowStart.current + currentOffset() : currentTime;
+    const target = Math.min(Math.max(0, from + deltaMs), duration || Number.MAX_SAFE_INTEGER);
+    const play = awaitingLanding.current ? resumeOnLanding.current : isPlaying || wantsToPlay.current;
+    seekToOffset(target, play, false, play);
+  }
+
   function changeSpeed(nextSpeed: number) {
     speedRef.current = nextSpeed;
     player.current?.setSpeed?.(nextSpeed);
@@ -582,6 +596,7 @@ export function useReplayPlayer(
     playFromStart,
     togglePlayback,
     seekPlayer,
+    skipBy,
     changeSpeed,
     toggleSkipInactive,
     toggleFullscreen,

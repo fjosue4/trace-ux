@@ -551,6 +551,7 @@ button.browser-tab__close {
   margin-top: 0.75rem;
   min-width: 0;
 }
+.replay-controls__transport { display: flex; flex: none; align-items: center; gap: 0.2rem; }
 .replay-control-btn {
   width: 2rem;
   height: 2rem;
@@ -645,6 +646,7 @@ button.browser-tab__close {
   .replay-controls__label, .replay-skip__state { display: none; }
   .replay-controls__toolbar { gap: 0.45rem; }
   .replay-speed__option { min-width: 1.9rem; padding-inline: 0.2rem; }
+  .replay-control-btn--utility { order: 5; margin-left: auto; }
 }
 
 /* right sidebar stack */

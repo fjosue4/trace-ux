@@ -42,6 +42,12 @@ type Server struct {
 	exportJobs    map[string]*sessionExportJob
 	exportWorkers sync.WaitGroup
 
+	// Last time each user/device was written to user_activity, so a burst of
+	// requests costs one write a minute.
+	userActivityMu     sync.Mutex
+	userActivityAt     map[userActivityKey]time.Time
+	userActivityWrites sync.WaitGroup
+
 	securityOnce            sync.Once
 	loginIPLimiter          *requestLimiter
 	loginUserLimiter        *requestLimiter
@@ -647,6 +653,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
+		s.recordUserActivity(u.ID, r)
 		next(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))
 	}
 }
@@ -703,6 +710,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.recordUserActivity(rec.ID, r)
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookie,
 		Value:    token,
@@ -801,7 +809,7 @@ func setPasswordRules(pw string) error {
 // ---- Users API (admin only) ----
 
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := s.store.ListUsers()
+	users, err := s.store.ListUsersWithActivity()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

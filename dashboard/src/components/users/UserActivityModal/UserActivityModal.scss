@@ -1,0 +1,25 @@
+@use 'abstracts' as *;
+
+.modal.user-activity-modal {
+  width: min(560px, 100%);
+  .modal__body { max-height: min(60vh, 520px); overflow: auto; }
+}
+
+.user-activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid $line;
+
+    &:first-child { border-top: none; }
+    > svg { color: $muted; }
+  }
+  &__when { text-align: right; }
+}

@@ -57,6 +57,20 @@ export const GLYPHS: Record<IconName, ReactNode> = {
       <path d="M17 5v14" strokeWidth="3" />
     </>
   ),
+  rewind15: (
+    <>
+      <path d="M3 12a9 9 0 1 0 2.64-6.36" strokeWidth="1.7" />
+      <path d="M3 3v5h5" strokeWidth="1.7" />
+      <text x="12" y="15" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor" stroke="none">15</text>
+    </>
+  ),
+  forward15: (
+    <>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" strokeWidth="1.7" />
+      <path d="M21 3v5h-5" strokeWidth="1.7" />
+      <text x="12" y="15" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor" stroke="none">15</text>
+    </>
+  ),
   maximize: <path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" />,
   minimize: <path d="M8 3v5H3M16 3v5h5M21 16h-5v5M3 16h5v5" />,
   clock: (

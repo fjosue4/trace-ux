@@ -16,3 +16,21 @@ export type User = {
   role: Role;
   created_at: number;
 };
+
+/** A browser, device and country someone has used the dashboard from. */
+export type UserDevice = {
+  browser: string;
+  os: string;
+  device: string;
+  /** ISO code; empty when no trusted proxy reports one. */
+  country: string;
+  first_seen: number;
+  last_seen: number;
+};
+
+export type TeamMember = User & {
+  /** 0 until the account is used. */
+  last_seen: number;
+  /** Most recent first. */
+  devices: UserDevice[];
+};

@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { api, Role, User } from '../../../../api';
+import { api, Role, TeamMember } from '../../../../api';
 
 export function useUserManager() {
-  const [users, setUsers] = useState<User[] | null>(null);
+  const [users, setUsers] = useState<TeamMember[] | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [adding, setAdding] = useState(false);
 
   async function load() {
     try {
-      setUsers(await api.listUsers());
+      // Whoever used TraceUX last comes first; unused accounts keep their order
+      // at the end.
+      setUsers((await api.listUsers()).sort((a, b) => b.last_seen - a.last_seen));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load users.');
     }

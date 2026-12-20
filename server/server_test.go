@@ -33,6 +33,7 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 		static: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
 	}
 	ts := httptest.NewServer(srv.routes())
+	t.Cleanup(srv.userActivityWrites.Wait)
 	t.Cleanup(ts.Close)
 	t.Cleanup(srv.closeSessionExports)
 	return srv, ts

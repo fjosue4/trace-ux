@@ -2,30 +2,17 @@ import { useState } from 'react';
 import { api, Role } from '../../../../api';
 import { UserRowProps } from '../UserRow.types';
 
+type Dialog = 'password' | 'delete' | 'activity' | null;
+
 export function useUserRow({ user, onEvent, onChanged }: Pick<UserRowProps, 'user' | 'onEvent' | 'onChanged'>) {
-  const [editing, setEditing] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
   const [deleting, setDeleting] = useState(false);
 
-  async function resetPassword() {
-    if (newPassword.length < 8) {
-      onEvent('Password needs at least 8 characters.', 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      await api.updateUser(user.id, { password: newPassword });
-      setEditing(false);
-      setNewPassword('');
-      onEvent(`Password reset — ${user.username} has been logged out.`, 'success');
-      onChanged();
-    } catch (e) {
-      onEvent(e instanceof Error ? e.message : 'Could not reset password.', 'error');
-    } finally {
-      setSaving(false);
-    }
+  // Throws on failure so the dialog can show the reason beside the field.
+  async function resetPassword(password: string) {
+    await api.updateUser(user.id, { password });
+    onEvent(`Password changed. ${user.username} has been signed out.`, 'success');
+    onChanged();
   }
 
   async function changeRole(role: Role) {
@@ -33,11 +20,10 @@ export function useUserRow({ user, onEvent, onChanged }: Pick<UserRowProps, 'use
     try {
       await api.updateUser(user.id, { role });
       onEvent(`${user.username} is now ${role === 'admin' ? 'an admin' : 'a viewer'}.`, 'success');
-      onChanged();
     } catch (e) {
       onEvent(e instanceof Error ? e.message : 'Could not change role.', 'error');
-      onChanged();
     }
+    onChanged();
   }
 
   async function remove() {
@@ -48,26 +34,17 @@ export function useUserRow({ user, onEvent, onChanged }: Pick<UserRowProps, 'use
       onChanged();
     } catch (e) {
       onEvent(e instanceof Error ? e.message : 'Could not delete user.', 'error');
+      setDialog(null);
     } finally {
       setDeleting(false);
     }
   }
 
-  function startEditing() {
-    setEditing(true);
-    setNewPassword('');
-  }
-
   return {
-    editing,
-    newPassword,
-    setNewPassword,
-    saving,
-    confirming,
-    setConfirming,
+    dialog,
+    openDialog: setDialog,
+    closeDialog: () => setDialog(null),
     deleting,
-    startEditing,
-    stopEditing: () => setEditing(false),
     resetPassword,
     changeRole,
     remove,

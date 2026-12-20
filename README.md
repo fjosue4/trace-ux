@@ -431,6 +431,7 @@ The dashboard supports real accounts; the **admin** (the `TRACE_UX_PASSWORD` acc
 - **Roles** — `admin` can manage users and sites; `viewer` can browse sites, sessions and replays. Both can change their own password under **Settings**.
 - **Creating users** — pick a username and a password (min 8 characters); the user signs in with it directly. No email, no invites.
 - **Revocation is immediate** — resetting a password, changing a role, or deleting a user signs that person out everywhere. Changing your own password keeps your current tab signed in.
+- **Activity** — the Team list shows admins when each person last used TraceUX, from which devices, and from which country (when a trusted proxy supplies one, see `TRACE_UX_TRUSTED_PROXIES`). It never records which pages they opened or their IP address. Deleting a user deletes their activity.
 - **Passwords** are stored as salted PBKDF2-SHA256 hashes (210k iterations); login cookies are random tokens stored only as hashes, so a leaked DB can't be replayed.
 - **Locked out?** Restart with `TRACE_UX_RESET_ADMIN=1` to re-point the `admin` account at the current `TRACE_UX_PASSWORD` (all previous admin logins are revoked), then remove the flag.
 

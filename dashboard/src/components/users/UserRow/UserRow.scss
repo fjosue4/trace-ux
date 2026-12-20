@@ -1,24 +1,73 @@
 @use 'abstracts' as *;
 
-// Buttons wrap onto a second line when the column is narrow, rather than
-// being clipped by the fixed-layout cell.
-.table .user-row__actions {
-  text-align: right;
-  white-space: normal;
-  .btn--sm { margin: 0.15rem 0 0.15rem 0.25rem; }
-}
+.user-row {
+  &__identity { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 
-.user-row__current {
-  display: inline-block;
-  /* Sits before the actions now, so the gap belongs on the right. */
-  margin-right: 0.5rem;
-}
+  &__avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: $surface-3;
+    color: $ink-2;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
 
-.inline-edit {
-  display: inline-flex;
-  gap: 0.4rem;
-  align-items: center;
-  .field-control { width: 220px; }
-}
+  &__name {
+    display: flex !important;
+    align-items: center;
+    gap: 0.45rem;
 
-.badge-row { margin-left: 0.5rem; }
+    > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .badge { flex: none; }
+  }
+
+  // Reads as text until pointed at, so a column of selects does not outweigh
+  // the names beside it.
+  &__role-select {
+    width: 104px;
+    margin-left: -0.6rem;
+
+    .field-control { height: 30px; padding-left: 0.6rem; padding-right: 1.8rem; }
+    .field-control:not(:hover):not(:focus) { background: transparent; border-color: transparent; }
+    .select-wrap__chevron { right: 0.6rem; }
+  }
+
+  &__active {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: $accent;
+    font-weight: 500;
+
+    &::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+  }
+
+  &__plain { display: flex !important; align-items: center; gap: 0.4rem; font-weight: 400 !important; }
+  &__plain svg { flex: none; color: $muted; }
+
+  &__more {
+    padding: 0.05rem 0.4rem;
+    border: none;
+    border-radius: 5px;
+    background: $surface-2;
+    color: $ink-2;
+    font: inherit;
+    font-size: 0.74rem;
+    cursor: pointer;
+
+    &:hover { background: $surface-3; color: $ink; }
+  }
+
+  .table &__actions { text-align: right; }
+  &__actions .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; background: none; color: $muted; }
+}

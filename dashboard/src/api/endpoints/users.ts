@@ -1,8 +1,8 @@
 import { request } from '../client';
-import { Role, User } from '../types/users';
+import { Role, TeamMember, User } from '../types/users';
 
 export const usersEndpoints = {
-  listUsers: () => request<User[]>('/api/users'),
+  listUsers: () => request<TeamMember[]>('/api/users'),
   createUser: (username: string, password: string, role: Role) =>
     request<User>('/api/users', {
       method: 'POST',

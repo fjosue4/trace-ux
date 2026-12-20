@@ -35,6 +35,7 @@ const ReplayPlayer = forwardRef<ReplayPlayerHandle, ReplayPlayerProps>(function 
     playFromStart,
     togglePlayback,
     seekPlayer,
+    skipBy,
     changeSpeed,
     toggleSkipInactive,
     toggleFullscreen,
@@ -84,6 +85,7 @@ const ReplayPlayer = forwardRef<ReplayPlayerHandle, ReplayPlayerProps>(function 
           isFullscreen={isFullscreen}
           playDisabled={buffering}
           onSeek={seekPlayer}
+          onSkip={skipBy}
           onTogglePlay={togglePlayback}
           onSpeedChange={changeSpeed}
           onToggleSkipInactive={toggleSkipInactive}

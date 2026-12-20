@@ -9,6 +9,8 @@ export type IconName =
   | 'play'
   | 'replay'
   | 'pause'
+  | 'rewind15'
+  | 'forward15'
   | 'maximize'
   | 'minimize'
   | 'clock'

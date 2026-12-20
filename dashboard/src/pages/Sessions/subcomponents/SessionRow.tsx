@@ -3,7 +3,7 @@ import { Session } from '../../../api';
 import { fmtHourMinute, fmtDuration, fmtRelative, formatCountry, stripProto, urlPath } from '../../../lib/format';
 import Badge from '../../../components/ui/Badge';
 import { Icon } from '../../../components/ui/Icon';
-import type { IconName } from '../../../components/ui/Icon';
+import { deviceDetail, deviceIcon } from '../../../lib/device';
 import { replayPath } from '../Sessions.helpers';
 
 type SessionRowProps = {
@@ -20,15 +20,6 @@ type SessionRowProps = {
 function visitorOf(s: Session) {
   return s.user_id || s.remote_id || s.client_id || '';
 }
-
-function deviceIcon(device: string): IconName {
-  const d = device.toLowerCase();
-  if (d.includes('mobile') || d.includes('phone')) return 'smartphone';
-  if (d.includes('tablet')) return 'tablet';
-  return 'monitor';
-}
-
-const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 export function SessionRow({ session: s, showSite, from, actionFilter, onViewed, onOpen }: SessionRowProps) {
   const visitor = visitorOf(s);
@@ -70,7 +61,7 @@ export function SessionRow({ session: s, showSite, from, actionFilter, onViewed,
           <span className="cell-stack__main session-row__plain">
             <Icon name={deviceIcon(s.device || '')} size={14} /> {s.browser || '—'}
           </span>
-          <span className="cell-stack__sub">{[capitalize(s.device), s.os].filter(Boolean).join(' · ') || '—'}</span>
+          <span className="cell-stack__sub">{deviceDetail(s.device, s.os) || '—'}</span>
         </div>
       </td>
       <td className="col-fit session-row__location">
