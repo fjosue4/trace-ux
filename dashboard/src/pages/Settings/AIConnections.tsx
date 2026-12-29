@@ -258,22 +258,37 @@ function AssistantPicker({ endpoint, onCreate }: { endpoint: string; onCreate: (
       <Modal open={!!provider} onClose={() => setProvider(undefined)} className="ai-setup"
         title={`Connect with ${provider}`}>
         <div className="stack">
-          <CopyValue label="MCP server URL" value={endpoint} />
-          <div className="ai-setup__option">
-            <p>{provider === 'Claude'
-              ? 'Verify the prefilled TraceUX address in Claude and approve access with OAuth.'
-              : <>Copy the URL above. In ChatGPT Plugins, choose <strong>+ → Add custom MCP server</strong>, paste the URL and select <strong>OAuth</strong>.</>}</p>
-            <a className="btn btn--md btn--primary" href={browserURL}
-              target="_blank" rel="noopener noreferrer">Open in browser</a>
+          <div>
+            <p className="small muted">TraceUX MCP server URL</p>
+            <CopyValue label="MCP server URL" value={endpoint} />
           </div>
-          <div className="ai-setup__option ai-connections__section">
-            <p>Open a draft in {provider === 'Claude' ? 'Claude Desktop' : 'ChatGPT Desktop (Codex)'}. Review and send it to start setup. If the app can’t connect, use the browser above.</p>
-            <a className="btn btn--md btn--secondary" href={desktopURL} rel="noreferrer">Open in desktop app</a>
-            <details>
-              <summary>View or copy setup prompt</summary>
+          <ol className="ai-setup__steps">
+            {provider === 'Claude' ? (
+              <>
+                <li>Open <a href={browserURL} target="_blank" rel="noopener noreferrer">Claude Connectors</a>. If the form doesn’t open, go to <strong>Customize → Connectors → Add → Custom → Web</strong>.</li>
+                <li>Use <strong>TraceUX</strong> as the name. Verify or paste the URL above and select <strong>Continue</strong>.</li>
+                <li>Choose <strong>Sign in now</strong> and <strong>Use Claude’s published identity</strong>. Select <strong>Add</strong>, then <strong>Connect</strong> if prompted.</li>
+              </>
+            ) : (
+              <>
+                <li>Open <a href={browserURL} target="_blank" rel="noopener noreferrer">ChatGPT Plugins</a> on the web. Select <strong>+ → Add custom MCP server</strong>.</li>
+                <li>Enter <strong>TraceUX</strong> as the name. Under <strong>Connection → Server URL</strong>, paste the URL above.</li>
+                <li>Choose <strong>OAuth</strong>. If asked, select <strong>Client ID Metadata Document (CIMD)</strong>. Leave client secrets blank.</li>
+                <li>Review the warning, then select <strong>Create as a plugin</strong>. Find TraceUX in <a href="https://chatgpt.com/plugins?view=personal" target="_blank" rel="noopener noreferrer">your plugins</a> and select <strong>Install</strong>.</li>
+              </>
+            )}
+            <li>When TraceUX opens, sign in, choose sites, permissions and an expiry, then select <strong>Allow read-only access</strong>.</li>
+            <li>{provider === 'Claude' ? <>In a chat, enable <strong>TraceUX</strong> under <strong>+ → Connectors</strong>.</> : <>In a chat, type <strong>@TraceUX</strong> and select the plugin.</>} Ask “Which TraceUX sites can I access?”</li>
+          </ol>
+          <p className="small muted">Missing the add option? Ask your workspace owner to allow custom connectors. You don’t need a personal token.</p>
+          <details className="ai-setup__option ai-connections__section">
+            <summary>Desktop app and setup prompt</summary>
+            <div className="stack">
+              <p>Open a draft in {provider === 'Claude' ? 'Claude Desktop' : 'ChatGPT Desktop (Codex)'}. Review it before sending. If the app can’t add the connector, follow the web steps above.</p>
+              <a className="btn btn--md btn--secondary" href={desktopURL} rel="noreferrer">Open in desktop app</a>
               <CopyValue label="Setup prompt" value={prompt} />
-            </details>
-          </div>
+            </div>
+          </details>
         </div>
       </Modal>
     </div>
