@@ -219,6 +219,12 @@ func aiDecode(r io.Reader, out any) error {
 	return nil
 }
 
+// Older dashboards and stored grants may include the retired log_details
+// flag. Ignore it without ever converting it into Logs access.
+func aiCurrentScopes(scopes []string) []string {
+	return slices.DeleteFunc(scopes, func(scope string) bool { return scope == "log_details" })
+}
+
 func (s *aiAPI) aiList(w http.ResponseWriter, r *http.Request) {
 	uid := currentUser(r).ID
 	rows, err := s.store.DB.QueryContext(r.Context(), `SELECT id,name,scopes,created,expires,client,
@@ -240,7 +246,7 @@ func (s *aiAPI) aiList(w http.ResponseWriter, r *http.Request) {
 			aiFailure(w)
 			return
 		}
-		list = append(list, object{"id": id, "name": name, "client": client, "scopes": strings.Fields(scopes), "created": created, "expires": expires, "sites": json.RawMessage(sites), "calls": json.RawMessage(calls)})
+		list = append(list, object{"id": id, "name": name, "client": client, "scopes": aiCurrentScopes(strings.Fields(scopes)), "created": created, "expires": expires, "sites": json.RawMessage(sites), "calls": json.RawMessage(calls)})
 	}
 	if rows.Err() != nil {
 		aiFailure(w)
@@ -315,16 +321,13 @@ func (a *aiAPI) create(w http.ResponseWriter, r *http.Request) {
 		accessHash = aiHash(raw)
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if len(in.Scopes) > 7 || len(in.Name) < 1 || len(in.Name) > 64 || len(in.Sites) < 1 || len(in.Sites) > 100 || len(in.Scopes) < 1 || in.Days < 1 || in.Days > 90 {
+	in.Scopes = aiCurrentScopes(in.Scopes)
+	if len(in.Scopes) > 6 || len(in.Name) < 1 || len(in.Name) > 64 || len(in.Sites) < 1 || len(in.Sites) > 100 || len(in.Scopes) < 1 || in.Days < 1 || in.Days > 90 {
 		writeErr(w, 400, "choose a name, 1–100 sites, permissions and 1–90 days")
 		return
 	}
-	if slices.Contains(in.Scopes, "log_details") && !slices.Contains(in.Scopes, "logs") {
-		writeErr(w, 400, "Log details requires Logs access")
-		return
-	}
 	for i, scope := range in.Scopes {
-		if slices.Contains(in.Scopes[:i], scope) || !slices.Contains([]string{"sessions", "logs", "log_details", "performance", "tickets", "feedback", "analytics"}, scope) {
+		if slices.Contains(in.Scopes[:i], scope) || !slices.Contains([]string{"sessions", "logs", "performance", "tickets", "feedback", "analytics"}, scope) {
 			writeErr(w, 400, "invalid permission")
 			return
 		}

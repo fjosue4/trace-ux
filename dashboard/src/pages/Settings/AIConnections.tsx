@@ -17,8 +17,7 @@ import './AIConnections.scss';
 
 const scopes = [
   ['sessions', 'Sessions and navigation'],
-  ['logs', 'Log messages, errors and session IDs'],
-  ['log_details', 'Log details (requires Logs). Share masked Extra fields and pipeline diagnostics. Free text may contain sensitive data.'],
+  ['logs', 'Logs, session IDs, masked Extra fields and pipeline diagnostics'],
   ['performance', 'Endpoint performance'],
   ['analytics', 'Daily session and page counts, visible site reports and counts'],
   ['tickets', 'Support conversations'],
@@ -378,8 +377,8 @@ function GrantForm({ userId, sites, client, authorization, onCancel, onCreated }
         <legend className="field-label">Allow access to</legend>
         {scopes.map(([scope, label]) => (
           <label key={scope} className="row small">
-            <input type="checkbox" disabled={scope === 'log_details' && !allowed.includes('logs')} checked={allowed.includes(scope)} onChange={(e) =>
-              setAllowed(e.target.checked ? [...allowed, scope] : allowed.filter((item) => item !== scope && !(scope === 'logs' && item === 'log_details')))} />
+            <input type="checkbox" checked={allowed.includes(scope)} onChange={(e) =>
+              setAllowed(e.target.checked ? [...allowed, scope] : allowed.filter((item) => item !== scope))} />
             {label}
           </label>
         ))}

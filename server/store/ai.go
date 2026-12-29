@@ -143,8 +143,8 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 		search("name")
 		q += " ORDER BY name COLLATE NOCASE,id"
 	case "get_log":
-		if !logs || !slices.Contains(allowed, "log_details") || in.LogID <= 0 {
-			return nil, errors.New("log details access required")
+		if !logs || in.LogID <= 0 {
+			return nil, errors.New("log access required")
 		}
 		q, args = aiLogQuery(tool, AIRead{Site: in.Site, LogID: in.LogID})
 		// This is a single row. The requested window applies to its diagnostics.
