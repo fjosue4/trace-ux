@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../../api';
 import { useAuth } from '../../../auth/auth';
 
@@ -9,6 +9,7 @@ export function useLogin() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { onSignIn } = useAuth();
 
   async function submit(e: FormEvent) {
@@ -18,7 +19,7 @@ export function useLogin() {
     try {
       const res = await api.login(username.trim() || 'admin', password);
       onSignIn(res.user); // shell (sidebar) appears without a refresh
-      navigate('/');
+      if (pathname !== '/oauth/authorize') navigate('/');
     } catch {
       setError('Wrong username or password.');
     } finally {

@@ -80,6 +80,7 @@ type Server struct {
 }
 
 type Config struct {
+	AIOrigin            string
 	Addr                string
 	DataDir             string
 	Password            string // bootstrap admin password (TRACE_UX_PASSWORD)
@@ -342,6 +343,7 @@ func loadSecret(dataDir string) ([]byte, error) {
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
+	s.aiRoutes(mux)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

@@ -23,6 +23,7 @@ import ShareReplay from './pages/ShareReplay';
 import Feedback from './pages/Feedback';
 import Tickets from './pages/Tickets';
 import Logs from './pages/Logs';
+import { AuthorizeAI } from './pages/Settings/AIConnections';
 import Settings from './pages/Settings';
 import SystemHealth from './pages/SystemHealth';
 import Announcements from './pages/Announcements';
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
       { path: 'logs/log/:logId', element: <Logs /> },
       { path: 'replay/:sessionId', element: <Replay /> },
       { path: 'share/:token', element: <ShareReplay /> },
+      { path: 'oauth/authorize', element: <AuthorizeAI /> },
       { path: 'settings', element: <Settings /> },
       { path: 'system-health', element: <SystemHealth /> },
     ],

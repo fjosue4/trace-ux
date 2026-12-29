@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation, useNavigate, useOutletContext } from 're
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { api, ApiError, CurrentUser } from './api';
 import { AuthContext } from './auth/auth';
+import Login from './pages/Login';
 import Sidebar from './components/layout/Sidebar';
 import Loading from './components/ui/Loading';
 import './App.css';
@@ -24,6 +25,7 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const auth = useMemo(() => ({ onSignIn: (u: CurrentUser) => setUser(u) }), []);
+  const isAuthorization = location.pathname === '/oauth/authorize';
   const isLogin = location.pathname === '/login';
   const isPublicShare = location.pathname.startsWith('/share/');
 
@@ -33,7 +35,7 @@ export default function App() {
       .me()
       .then(setUser)
       .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) navigate('/login');
+        if (e instanceof ApiError && e.status === 401) setUser(null);
       })
       .finally(() => setChecked(true));
   }, [navigate, isPublicShare]);
@@ -42,6 +44,9 @@ export default function App() {
     if (!checked) return <Loading />;
     if (isPublicShare) return <Outlet />;
     if (isLogin) return user ? <Navigate to="/sites" replace /> : <Outlet />;
+    // Keep the authorization request on this exact route through sign-in.
+    // Never accept a caller-controlled login return URL.
+    if (!user && isAuthorization) return <Login />;
     if (!user) return <Navigate to="/login" replace />;
     return (
       <div className="app">

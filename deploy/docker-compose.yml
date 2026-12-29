@@ -10,6 +10,7 @@ services:
     environment:
       # Required: never fall back to a known password.
       TRACE_UX_PASSWORD: ${TRACE_UX_PASSWORD:?set TRACE_UX_PASSWORD before starting}
+      TRACE_UX_AI_ORIGIN: ${TRACE_UX_AI_ORIGIN:-}
       TRACE_UX_SECURE_COOKIES: ${TRACE_UX_SECURE_COOKIES:-1}
       TRACE_UX_RETENTION_DAYS: ${TRACE_UX_RETENTION_DAYS:-90}
       TRACE_UX_INGEST_IP_PER_MINUTE: ${TRACE_UX_INGEST_IP_PER_MINUTE:-120}

@@ -809,6 +809,37 @@ var migrations = []string{
 		PRIMARY KEY (user_id, browser, os, device, country)
 	);
 	`,
+	// v35: connection secrets never double as dashboard sessions.
+	`
+    CREATE TABLE ai_grants (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, scopes TEXT NOT NULL,
+        issuer TEXT NOT NULL, client TEXT NOT NULL,
+        redirect TEXT NOT NULL, challenge TEXT NOT NULL,
+        code_hash TEXT UNIQUE, access_hash TEXT UNIQUE, refresh_hash TEXT UNIQUE,
+        created INTEGER NOT NULL, expires INTEGER NOT NULL, access_until INTEGER NOT NULL
+    );
+    CREATE INDEX ai_owner ON ai_grants(user_id);
+    CREATE TABLE ai_spent_refresh (
+        hash TEXT PRIMARY KEY,
+        grant_id TEXT NOT NULL REFERENCES ai_grants(id) ON DELETE CASCADE
+    );
+    CREATE INDEX ai_spent_owner ON ai_spent_refresh(grant_id);
+    CREATE TABLE ai_sites (
+        grant_id TEXT NOT NULL REFERENCES ai_grants(id) ON DELETE CASCADE,
+        site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+        PRIMARY KEY(grant_id,site_id)
+    );
+    CREATE TABLE ai_calls (
+        id INTEGER PRIMARY KEY,
+        grant_id TEXT NOT NULL REFERENCES ai_grants(id) ON DELETE CASCADE,
+        tool TEXT NOT NULL, site_id INTEGER NOT NULL, called INTEGER NOT NULL
+    );
+    CREATE INDEX ai_history ON ai_calls(grant_id,id DESC);
+    CREATE TRIGGER ai_identity_change AFTER UPDATE OF password_hash, role ON users
+    BEGIN DELETE FROM ai_grants WHERE user_id=OLD.id; END;
+    `,
 }
 
 const sessionSearchMigrationVersion = 28

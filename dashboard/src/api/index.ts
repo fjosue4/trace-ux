@@ -15,6 +15,7 @@ export * from './types/integrations';
 export * from './types/services';
 export * from './types/analyze';
 
+import { aiEndpoints } from './endpoints/ai';
 import { authEndpoints } from './endpoints/auth';
 import { usersEndpoints } from './endpoints/users';
 import { sitesEndpoints } from './endpoints/sites';
@@ -31,6 +32,7 @@ import { analyzeEndpoints } from './endpoints/analyze';
 
 export const api = {
   ...authEndpoints,
+  ...aiEndpoints,
   ...usersEndpoints,
   ...sitesEndpoints,
   ...sessionsEndpoints,
