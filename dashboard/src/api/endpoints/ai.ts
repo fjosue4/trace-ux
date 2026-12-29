@@ -11,9 +11,10 @@ export type AIGrant = {
   calls: { tool: string; site: number; at: number }[];
 };
 
-export type AIConfig =
+export type AIConfig = { grants: AIGrant[]; secure_cookies: boolean } & (
   | { enabled: false }
-  | { enabled: true; endpoint: string; clients: Record<string, { name: string; redirect: string }>; grants: AIGrant[] };
+  | { enabled: true; endpoint: string; clients: Record<string, { name: string; redirect: string }> }
+);
 
 type GrantRequest = {
   user_id: number;
@@ -28,6 +29,10 @@ type GrantRequest = {
 const headers = { 'X-TraceUX-AI': '1' };
 
 export const aiEndpoints = {
+  setAIEnabled: (enabled: boolean) =>
+    request<{ enabled: boolean }>('/api/ai/settings', {
+      method: 'PUT', headers, body: JSON.stringify({ enabled }), redirect: 'error',
+    }),
   aiConnections: () => request<AIConfig>('/api/ai'),
   createAIConnection: (grant: GrantRequest) =>
     request<{ token: string } | { redirect: string }>('/api/ai', {

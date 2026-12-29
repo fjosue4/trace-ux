@@ -30,6 +30,7 @@ type grantFixture struct {
 func newGrantFixture(t *testing.T) *grantFixture {
 	t.Helper()
 	s, _ := newTestServer(t)
+	s.cfg.SecureCookies = true
 	s.cfg.AIOrigin = grantOrigin
 	if _, err := s.store.CreateSite("test", "https://test.example"); err != nil {
 		t.Fatal(err)
@@ -350,4 +351,78 @@ func TestAIChatGPTBinding(t *testing.T) {
 	f.bearer(pair.Access, 200)
 	auth.Set("redirect_uri", grantRedirect)
 	create(400)
+}
+
+func TestAIAdminSwitch(t *testing.T) {
+	f := newGrantFixture(t)
+	f.s.cfg.AIOrigin = ""
+	f.h = f.s.routes()
+	settings := func(enabled bool) {
+		t.Helper()
+		var out struct {
+			Enabled  bool
+			Endpoint string
+		}
+		body := f.check(grantRequest("GET", "/api/ai", "", f.owner), 200)
+		if json.Unmarshal([]byte(body), &out) != nil || out.Enabled != enabled || (enabled && out.Endpoint != grantOrigin+"/mcp") || (!enabled && out.Endpoint != "") {
+			t.Fatal(body)
+		}
+	}
+	toggle := func(cookie string, enabled bool) *http.Request {
+		body := `{"enabled":false}`
+		if enabled {
+			body = `{"enabled":true}`
+		}
+		return grantRequest("PUT", "/api/ai/settings", body, cookie)
+	}
+	settings(false)
+	f.check(toggle("", true), 401)
+	f.check(toggle(f.owner, true), 403)
+	for _, header := range []string{"Origin", "X-TraceUX-AI"} {
+		r := toggle(f.other, true)
+		r.Header.Del(header)
+		f.check(r, 403)
+	}
+	for _, bad := range []string{"http://trace.example", "https://evil.example", "null"} {
+		r := toggle(f.other, true)
+		r.Header.Set("Origin", bad)
+		f.check(r, 403)
+	}
+	for _, body := range []string{`{}`, `{"enabled":null}`, `{"enabled":true,"origin":"https://evil.example"}`} {
+		f.check(grantRequest("PUT", "/api/ai/settings", body, f.other), 400)
+	}
+	f.s.cfg.SecureCookies = false
+	f.check(toggle(f.other, true), 403)
+	f.s.cfg.SecureCookies = true
+	settings(false)
+	f.check(toggle(f.other, true), 200)
+	settings(true)
+	token := f.issue()
+	f.bearer(token, 200)
+	f.h = f.s.routes()
+	settings(true)
+	f.bearer(token, 200)
+	f.check(toggle(f.owner, false), 403)
+	f.check(toggle(f.other, false), 200)
+	settings(false)
+	f.bearer(token, 404)
+	f.check(grantRequest("POST", "/oauth/token", "", ""), 404)
+	f.check(grantRequest("POST", "/api/ai", grantBody, f.owner), 404)
+	f.check(grantRequest("GET", "/.well-known/oauth-authorization-server", "", ""), 404)
+	f.check(grantRequest("GET", "/.well-known/oauth-protected-resource/mcp", "", ""), 404)
+	// A saved pause takes precedence over a legacy deployment default.
+	f.s.cfg.AIOrigin = grantOrigin
+	f.h = f.s.routes()
+	settings(false)
+	f.bearer(token, 404)
+	f.check(toggle(f.other, true), 200)
+	f.bearer(token, 200)
+	f.check(toggle(f.other, false), 200)
+	var list struct{ Grants []struct{ ID string } }
+	if err := json.Unmarshal([]byte(f.check(grantRequest("GET", "/api/ai", "", f.owner), 200)), &list); err != nil || len(list.Grants) != 1 {
+		t.Fatal("paused grant missing")
+	}
+	f.check(grantRequest("DELETE", "/api/ai/"+list.Grants[0].ID, "", f.owner), 200)
+	f.check(toggle(f.other, true), 200)
+	f.bearer(token, 401)
 }

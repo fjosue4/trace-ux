@@ -4,7 +4,21 @@
 .ai-connections {
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
-  summary { cursor: pointer; }
+  &__providers {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-weight: 500;
+    .btn {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 12px;
+      color: #141413;
+      :root[data-theme='dark'] & { color: #faf9f5; }
+    }
+    svg { display: block; width: 28px; height: 28px; }
+  }
   .field, fieldset { max-width: 38rem; }
   fieldset {
     border: none;
@@ -25,5 +39,20 @@
   border-radius: $radius-sm;
   padding: 0.3rem 0.65rem;
   justify-content: space-between;
-  code { user-select: all; }
+  code { user-select: all; overflow-wrap: anywhere; min-width: 0; }
+}
+
+.ai-setup {
+  max-height: calc(100dvh - 3rem);
+  overflow-y: auto;
+  min-width: 0;
+  &__option {
+    display: grid;
+    gap: 0.75rem;
+    p { margin: 0; }
+    a { text-decoration: none; }
+    summary { cursor: pointer; color: $muted; font-size: 0.85rem; }
+    details .ai-connections__copy { margin-top: 0.5rem; }
+    code { font: inherit; font-size: 0.85rem; }
+  }
 }

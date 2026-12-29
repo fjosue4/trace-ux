@@ -840,6 +840,14 @@ var migrations = []string{
     CREATE TRIGGER ai_identity_change AFTER UPDATE OF password_hash, role ON users
     BEGIN DELETE FROM ai_grants WHERE user_id=OLD.id; END;
     `,
+	// v36: no row preserves the pre-upgrade environment default. An empty
+	// origin explicitly pauses access, including after a restart.
+	`
+	CREATE TABLE IF NOT EXISTS ai_settings (
+		id INTEGER PRIMARY KEY CHECK (id=1),
+		origin TEXT NOT NULL
+	);
+	`,
 }
 
 const sessionSearchMigrationVersion = 28

@@ -330,7 +330,7 @@ No external database, no queue, no other services — SQLite lives in `/var/lib/
 | `TRACE_UX_RESET_ADMIN`   | —         | `1` = re-point `admin` at `TRACE_UX_PASSWORD` on boot |
 | `TRACE_UX_DATA`          | `./data`  | Data dir (SQLite db, users, auth secret)              |
 | `TRACE_UX_ADDR`          | `:8080`   | Listen address                                        |
-| `TRACE_UX_AI_ORIGIN` | unset | Enable [read-only AI connections](docs/ai-connections.md) at the canonical HTTPS origin |
+| `TRACE_UX_AI_ORIGIN` | unset | Optional initial HTTPS origin for [AI connections](docs/ai-connections.md). A saved admin setting takes precedence. |
 | `TRACE_UX_SECURE_COOKIES`| `1`       | Set `0` only for local HTTP development               |
 | `TRACE_UX_TRUSTED_PROXIES`| —        | Comma-separated proxy CIDRs allowed to supply XFF      |
 | `TRACE_UX_RETENTION_DAYS`| `90`      | Auto-delete sessions older than this                  |
@@ -440,7 +440,7 @@ The dashboard supports real accounts; the **admin** (the `TRACE_UX_PASSWORD` acc
 
 ### Read-only AI connections
 
-Once an administrator enables [AI connections](docs/ai-connections.md), open **Settings → AI connections → Connect with Claude**. Confirm the prefilled server in Claude, then choose the sites, permissions and expiration in TraceUX. OAuth handles credentials automatically. Settings also offers ChatGPT setup instructions, manual token creation, recent activity and revocation.
+As an admin, open **Settings → AI connections** on your public HTTPS dashboard and turn on **Allow AI connections**. TraceUX saves the setting immediately. Under **Connect with**, select the Claude or ChatGPT logo. Use the browser setup or open a prefilled desktop prompt. Choose sites, permissions and expiration in TraceUX. OAuth handles credentials automatically. Settings also offers manual token creation, recent activity and revocation. Agents can [search session summaries](docs/ai-connections.md#find-a-session-without-downloading-a-recording) before requesting individual timeline pages.
 
 ## Tracking visitors & events
 
@@ -672,7 +672,7 @@ visitor journey → session replay → contextual feedback → shipped announcem
 
 ## Session behavior
 
-- **Export a recording** — choose **Export for AI** beside Delete in Replay to prepare the full session in the background, with a progress bar and cancellation. Work is throttled in small batches; completed JSON downloads directly from disk without loading the full file into the replay tab. Exports include replay events, pages, tracked actions, browser logs, ticket conversations and feedback. Each file identifies its format and embeds an AI interpretation guide covering timestamps, rrweb event codes, DOM reconstruction, click targets/coordinates and limitations. No separate Markdown guide, TraceUX database or MCP is required to interpret the JSON. Active sessions use a consistent snapshot. Exports over 64 MiB or 5 minutes fail clearly instead of downloading a partial recording.
+- **Export a recording** — choose **Export for AI** beside Delete in Replay to prepare the full session in the background, with a progress bar and cancellation. Work is throttled in small batches; completed JSON downloads directly from disk without loading the full file into the replay tab. Exports include replay events, pages, tracked actions, browser logs, ticket conversations and feedback. Each file identifies its format and embeds an AI interpretation guide covering timestamps, rrweb event codes, DOM reconstruction, click targets/coordinates and limitations. No separate Markdown guide, TraceUX database or MCP is required to interpret the JSON. Active sessions use a consistent snapshot. Background preparation has a two-hour deadline and a disk-space safeguard. Up to four downloads share 2 MiB/s per server.
 
 - **2-hour cap** — a single session never records more than 2 hours of active time. The tracker splits a marathon visit into a fresh session at the cap (shipping the final events and duration of the outgoing session), and the server independently caps the stored duration, so buggy or hostile clients can't inflate it. Time with the tab hidden doesn't count; 30 minutes of inactivity or a hidden tab also ends a session.
 - **Country without browser geolocation** — when TraceUX runs behind a trusted reverse proxy, it stores only the normalized country code from common proxy geo headers (`CF-IPCountry`, CloudFront, or `X-Country-Code` variants). Sessions without that header show the country as unknown.
