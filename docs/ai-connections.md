@@ -48,27 +48,60 @@ All connections can list the names and IDs of explicitly selected sites. Newly c
 | Permission | Available tools |
 | --- | --- |
 | Sessions | `search_sessions`, `get_session`, `get_session_timeline` |
-| Logs | `search_logs`, `get_session_logs`, `get_frequent_errors` |
+| Logs | `list_log_services`, `search_logs`, `get_session_logs`, `get_frequent_errors` |
 | Performance | `get_performance` |
 | Analytics | `get_analytics`, `list_reports`, `get_report_results` |
 | Support | `search_tickets`, `get_ticket` |
 | Feedback | `get_feedback` |
 
-Session timelines include page visits and custom event names. Analytics includes visible site-specific reports and daily counts over retained data. All-site reports are excluded. Time filters use Unix seconds, default to the past day and allow up to 31 days. Session searches, summaries, timelines, session logs and daily session analytics default to 10 rows and allow up to 20. These reads run one at a time with a 500 ms cooldown and a bounded queue per server. Other tools default to 20 rows and allow up to 50. Large results require a smaller page size. The server limits MCP requests to 60 per user per minute and MCP and token requests together to 240 per IP per minute.
+Session timelines include page visits and custom event names. Analytics includes visible site-specific reports and daily counts over retained data. All-site reports are excluded. Time filters use Unix seconds, with an inclusive `from` and exclusive `to`. A specified window can span up to 31 days. The default is the past day, except that session timelines, session logs and individual ticket conversations cover the whole history when both bounds are omitted. Session searches, summaries, timelines, session logs and daily session analytics default to 10 rows and allow up to 20. These reads run one at a time with a 500 ms cooldown and a bounded queue per server. Other tools default to 20 rows and allow up to 50. Large results require a smaller page size. The server limits MCP requests to 60 per user per minute and MCP and token requests together to 240 per IP per minute.
 
 Raw recordings, contact fields, key management, report definitions and log extras are excluded. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
 
-## Find a session without downloading a recording
+## Updating an existing connection
 
-Ask your assistant to start with `search_sessions`. For example, “Find mobile Safari sessions that visited checkout and clicked paynow in the past day. Show the last actions and any browser errors.” The assistant can call the tool with these arguments after selecting a site.
+Update the TraceUX server and dashboard at the same HTTPS origin. Keep the existing `/mcp` endpoint. Unexpired grants keep their current permissions. The server returns the current tool schemas on `tools/list`. If an assistant still sees the previous arguments, start a fresh chat, refresh the connector’s tools where available or reconnect it. A connection needs Logs permission to look up services and Sessions permission to return recording links.
+
+## Filter service logs
+
+Ask “Which production errors did Payments log yesterday? Group them by frequency, then show three examples.” Look up the exact name or ID with `list_log_services` and use the same filters for `get_frequent_errors` and `search_logs`. For example, this request finds the latest three matching log entries in the default time window.
 
 ```json
-{"site_id": 1, "search": "checkout paynow", "device": "mobile", "browser": "Safari", "limit": 5}
+{"site_id": 1, "service": "Payments", "environment": "prod", "severity": "error", "search": "timeout", "limit": 3}
+```
+
+- `list_log_services` supports partial name search. It returns service IDs and names without keys or key hints. Use `service_id` to disambiguate names.
+- `search_logs` and `get_frequent_errors` accept `source` (browser or service), `service`, `service_id`, `environment`, `session_id`, `url`, message `search` and time bounds. Service and environment use exact case-insensitive names. URL and message filters match substrings. Frequent errors accept `min_count` after filtering.
+- Backend service logs have no recording ID. Only browser logs can be filtered by session. Use `get_session_logs` for one recording with optional severity, URL, message and time filters.
+
+## Find a session without downloading a recording
+
+Ask your assistant to start with `search_sessions`. For example, “Find mobile Safari sessions that visited checkout and clicked paynow in the past day. Show the last actions, any browser errors and a private replay link for each match.” The assistant can call the tool with these arguments after selecting a site.
+
+```json
+{"site_id": 1, "url": "/checkout", "action": "paynow", "device": "mobile", "browser": "Safari", "limit": 5}
 ```
 
 Up to four space-separated terms can match different pages, titles, event names and tracking IDs within the same session. Use `user_id` for an exact tracked ID, `os`, `country`, `min_duration_ms`, or `from` and `to` to narrow the results. Results are newest first. Use `offset` to request additional pages. Each summary includes a matching example per term, entry and exit URLs, duration, device information and up to three recent actions. With log access, search also covers the first 256 characters of browser messages and severity, includes error counts and the latest error excerpt, and supports `errors_only: true`.
 
-If needed, request one short `get_session_timeline` page for the selected session. These tools never decompress replay chunks. Full session exports remain a separate dashboard operation. Export preparation is throttled, and downloads share a 2 MiB/s transfer budget with up to four active downloads per server.
+Combine `url` (any visit), `entry_url`, `exit_url`, `action` (custom event name or tracking ID), `min_pages`, `max_pages` and `max_duration_ms` with those filters. URL matching excludes query strings and fragments. With Logs permission, `severity` and `log_search` must match the same browser log. For example, use `"errors_only": true` with `"log_search": "declined"` to avoid matching an unrelated error and an informational message.
+
+Ask for the link to a known recording with `get_session` using its `site_id` and `session_id`. The `session_url` field points to `https://your-dashboard.example/replay/{session_id}` and requires a normal dashboard login. It contains no credentials and creates no public share. With Sessions permission, linked browser logs, tickets and feedback can also return this URL.
+
+If needed, request one short `get_session_timeline` page for the selected session. Filter by `kind` (page or action), substring `search` and time range. These tools never decompress replay chunks. Full session exports remain a separate dashboard operation. Export preparation is throttled, and downloads share a 2 MiB/s transfer budget with up to four active downloads per server.
+
+## Other filters
+
+| Tool | Filters |
+| --- | --- |
+| `list_sites` | Name substring in `search` |
+| `get_performance` | Endpoint substring in `search`, service, environment, version, minimum requests (`min_count`), errors (`min_errors`) and peak duration (`min_latency_ms`) |
+| `search_tickets` | Subject substring, workflow status or archived status, update time and linked session ID with Sessions permission |
+| `get_ticket` | Message body substring, author role and message time |
+| `get_feedback` | Comment substring, exact rating, survey ID, campaign ID, time and linked session ID with Sessions permission |
+| `get_analytics` | Session start time, device, browser, OS, country, duration and page count ranges |
+| `list_reports` | Name substring and source (`event` or `log`) |
+| `get_report_results` | Time and minimum daily occurrences (`min_count`) |
 
 ## Review and revoke
 

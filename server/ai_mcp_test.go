@@ -35,6 +35,7 @@ func TestAIToolBoundaries(t *testing.T) {
 	for id, label := range []string{"visible", "hidden"} {
 		site := id + 1
 		_, err := db.Exec(`
+ INSERT INTO services(id,site_id,name,key_hash,key_prefix,key_suffix,created_at) VALUES(?2,?2,?1,?1,'confidential','confidential',1);
  INSERT INTO sessions(id,site_id,started_at,last_seen,duration_ms,initial_url,user_id) VALUES(?1,?2,unixepoch(),unixepoch(),5000,'https://example.org/checkout?token=confidential','customer');
  INSERT INTO pages(session_id,idx,url,entered_at) VALUES(?1,0,'https://example.org/'||?1||'#confidential',unixepoch());
  INSERT INTO custom_events(session_id,ts,name) VALUES(?1,unixepoch()*1000,?1);
@@ -107,13 +108,6 @@ func TestAIToolBoundaries(t *testing.T) {
 	for _, id := range []int{2, 3} {
 		call(token, "get_report_results", object{"site_id": 1, "report_id": id}, true)
 	}
-	for _, args := range []object{{}, {"site_id": 0}, {"site_id": 1, "limit": 51}, {"site_id": 1, "offset": -1}, {"site_id": 1, "from": 1}, {"site_id": 1, "sql": "DELETE"}, {"site_id": 1, "Site": 2}, {"site_id": "1"}} {
-		call(token, "search_sessions", args, true)
-	}
-	for _, name := range []string{"delete_session", "reply_ticket", "update_user", "http_request"} {
-		call(token, name, object{"site_id": 1}, true)
-	}
-	f.rpc(token, "resources/read", object{"uri": "file:///data"}, true)
 	r := grantRequest("DELETE", "/api/sites/1", "", "")
 	r.Header.Set("Authorization", "Bearer "+token)
 	f.check(r, 401)
@@ -154,4 +148,16 @@ func TestAIResponseFiltering(t *testing.T) {
 			t.Error(out)
 		}
 	}
+}
+
+func TestAIInvalidCalls(t *testing.T) {
+	f := newGrantFixture(t)
+	token := f.issue()
+	for _, args := range []object{{}, {"site_id": 0}, {"site_id": 1, "limit": 51}, {"site_id": 1, "offset": -1}, {"site_id": 1, "from": 1}, {"site_id": 1, "sql": "DELETE"}, {"site_id": 1, "Site": 2}, {"site_id": "1"}} {
+		f.rpc(token, "tools/call", object{"name": "search_sessions", "arguments": args}, true)
+	}
+	for _, name := range []string{"delete_session", "reply_ticket", "update_user", "http_request"} {
+		f.rpc(token, "tools/call", object{"name": name, "arguments": object{"site_id": 1}}, true)
+	}
+	f.rpc(token, "resources/read", object{"uri": "file:///data"}, true)
 }
