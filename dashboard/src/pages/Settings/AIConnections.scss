@@ -1,0 +1,29 @@
+@use 'abstracts' as *;
+
+.ai-consent { max-width: 48rem; margin: 0 auto; }
+.ai-connections {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  summary { cursor: pointer; }
+  .field, fieldset { max-width: 38rem; }
+  fieldset {
+    border: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    padding: 0;
+    gap: 0.5rem;
+    margin: 0;
+    min-width: 0;
+    legend { padding: 0; margin-bottom: 0.4rem; }
+    label { cursor: pointer; }
+    input { margin: 0; accent-color: $ink; }
+  }
+}
+.ai-connections__section { padding-top: 1rem; border-top: 1px solid $line; }
+.ai-connections__copy {
+  background: $surface-2;
+  border-radius: $radius-sm;
+  padding: 0.3rem 0.65rem;
+  justify-content: space-between;
+  code { user-select: all; }
+}

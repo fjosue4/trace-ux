@@ -34,6 +34,9 @@ func main() {
 		}
 	}
 	cfg := loadConfig()
+	if err := cfg.configureAI(); err != nil {
+		log.Fatal(err)
+	}
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		log.Fatalf("cannot create data dir %s: %v", cfg.DataDir, err)

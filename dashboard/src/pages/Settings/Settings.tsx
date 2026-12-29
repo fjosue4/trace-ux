@@ -9,6 +9,7 @@ import Badge from '../../components/ui/Badge';
 import { Field, Input } from '../../components/ui/fields';
 import UserManager from '../../components/users/UserManager';
 import { useChangePassword } from './hooks/useChangePassword';
+import { AIConnections } from './AIConnections';
 import SearchIndexCard from './SearchIndexCard';
 import './Settings.scss';
 
@@ -50,6 +51,8 @@ export default function Settings() {
           </div>
         </div>
       </Card>
+
+      <AIConnections />
 
       {user.role === 'admin' && <SearchIndexCard />}
 

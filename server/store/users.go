@@ -325,6 +325,9 @@ func (s *Store) DeleteAuthSessionsForUsername(username string) error {
 // DeleteExpiredAuthSessions prunes dead login sessions; called from the
 // periodic maintenance loop alongside retention.
 func (s *Store) DeleteExpiredAuthSessions() (int64, error) {
+	if _, err := s.DB.Exec(`DELETE FROM ai_grants WHERE expires<=unixepoch() OR (code_hash IS NOT NULL AND created<=unixepoch()-120)`); err != nil {
+		return 0, err
+	}
 	res, err := s.DB.Exec(`DELETE FROM auth_sessions WHERE expires_at <= ?`, time.Now().Unix())
 	if err != nil {
 		return 0, err

@@ -1,0 +1,41 @@
+import { request } from '../client';
+
+export type AIGrant = {
+  id: string;
+  name: string;
+  client: string;
+  created: number;
+  expires: number;
+  sites: number[];
+  scopes: string[];
+  calls: { tool: string; site: number; at: number }[];
+};
+
+export type AIConfig =
+  | { enabled: false }
+  | { enabled: true; endpoint: string; clients: Record<string, { name: string; redirect: string }>; grants: AIGrant[] };
+
+type GrantRequest = {
+  user_id: number;
+  name: string;
+  password: string;
+  days: number;
+  sites: number[];
+  scopes: string[];
+  authorization?: string;
+};
+
+const headers = { 'X-TraceUX-AI': '1' };
+
+export const aiEndpoints = {
+  aiConnections: () => request<AIConfig>('/api/ai'),
+  createAIConnection: (grant: GrantRequest) =>
+    request<{ token: string } | { redirect: string }>('/api/ai', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(grant),
+      redirect: 'error',
+    }),
+  revokeAIConnection: (id: string) =>
+    request<{ ok: true }>(`/api/ai/${encodeURIComponent(id)}`, { method: 'DELETE', headers }),
+};

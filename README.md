@@ -330,6 +330,7 @@ No external database, no queue, no other services — SQLite lives in `/var/lib/
 | `TRACE_UX_RESET_ADMIN`   | —         | `1` = re-point `admin` at `TRACE_UX_PASSWORD` on boot |
 | `TRACE_UX_DATA`          | `./data`  | Data dir (SQLite db, users, auth secret)              |
 | `TRACE_UX_ADDR`          | `:8080`   | Listen address                                        |
+| `TRACE_UX_AI_ORIGIN` | unset | Enable [read-only AI connections](docs/ai-connections.md) at the canonical HTTPS origin |
 | `TRACE_UX_SECURE_COOKIES`| `1`       | Set `0` only for local HTTP development               |
 | `TRACE_UX_TRUSTED_PROXIES`| —        | Comma-separated proxy CIDRs allowed to supply XFF      |
 | `TRACE_UX_RETENTION_DAYS`| `90`      | Auto-delete sessions older than this                  |
@@ -436,6 +437,10 @@ The dashboard supports real accounts; the **admin** (the `TRACE_UX_PASSWORD` acc
 - **Locked out?** Restart with `TRACE_UX_RESET_ADMIN=1` to re-point the `admin` account at the current `TRACE_UX_PASSWORD` (all previous admin logins are revoked), then remove the flag.
 
 `TRACE_UX_PASSWORD` only seeds the bootstrap admin the first time. After that, passwords live in the database and changing the env var has no effect.
+
+### Read-only AI connections
+
+Once an administrator enables [AI connections](docs/ai-connections.md), open **Settings → AI connections → Connect with Claude**. Confirm the prefilled server in Claude, then choose the sites, permissions and expiration in TraceUX. OAuth handles credentials automatically. Settings also offers ChatGPT setup instructions, manual token creation, recent activity and revocation.
 
 ## Tracking visitors & events
 

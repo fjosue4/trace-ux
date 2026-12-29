@@ -273,17 +273,20 @@ func (s *Store) AnalyzeSlotCounts(def AnalyzeDefinition, fromMs, toMs, slotMs in
 	if slotMs != AnalyzeSlotMs && slotMs != AnalyzeFineSlotMs {
 		return nil, errors.New("unsupported analyze slot size")
 	}
+	var query string
+	var args []any
 	switch def.Source {
 	case AnalyzeSourceEvent:
-		return s.analyzeEvents(def, fromMs, toMs, slotMs)
+		query, args = analyzeEventsSQL(def, fromMs, toMs, slotMs)
 	case AnalyzeSourceLog:
-		return s.analyzeLogs(def, fromMs, toMs, slotMs)
+		query, args = analyzeLogsSQL(def, fromMs, toMs, slotMs)
 	default:
 		return nil, errors.New("unsupported analyze source")
 	}
+	return s.analyzeSlots(query, args)
 }
 
-func (s *Store) analyzeEvents(def AnalyzeDefinition, fromMs, toMs, slotMs int64) (map[int64]int64, error) {
+func analyzeEventsSQL(def AnalyzeDefinition, fromMs, toMs, slotMs int64) (string, []any) {
 	query := `SELECT ce.ts / ?, COUNT(*) FROM custom_events ce`
 	args := []any{slotMs}
 	if def.SiteID != nil {
@@ -298,10 +301,10 @@ func (s *Store) analyzeEvents(def AnalyzeDefinition, fromMs, toMs, slotMs int64)
 	}
 	query += ` AND ce.ts >= ? AND ce.ts < ? GROUP BY 1`
 	args = append(args, fromMs, toMs)
-	return s.analyzeSlots(query, args)
+	return query, args
 }
 
-func (s *Store) analyzeLogs(def AnalyzeDefinition, fromMs, toMs, slotMs int64) (map[int64]int64, error) {
+func analyzeLogsSQL(def AnalyzeDefinition, fromMs, toMs, slotMs int64) (string, []any) {
 	query := `SELECT l.timestamp_ms / ?, COUNT(*) FROM logs l WHERE 1=1`
 	args := []any{slotMs}
 	if def.SiteID != nil {
@@ -329,7 +332,7 @@ func (s *Store) analyzeLogs(def AnalyzeDefinition, fromMs, toMs, slotMs int64) (
 		args = append(args, def.Match.Environment)
 	}
 	query += ` GROUP BY 1`
-	return s.analyzeSlots(query, args)
+	return query, args
 }
 
 func (s *Store) analyzeSlots(query string, args []any) (map[int64]int64, error) {
