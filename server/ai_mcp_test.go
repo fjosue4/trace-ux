@@ -55,7 +55,7 @@ func TestAIToolBoundaries(t *testing.T) {
 	if strings.Contains(list, "search_logs") || !strings.Contains(list, "get_session") || strings.Contains(list, `"required":null`) {
 		t.Fatal(list)
 	}
-	grant := strings.Replace(grantBody, `"sessions"`, `"sessions","logs","tickets","analytics","feedback","performance"`, 1)
+	grant := strings.Replace(grantBody, `"sessions"`, `"sessions","logs","log_details","tickets","analytics","feedback","performance"`, 1)
 	var resp struct{ Token string }
 	if err := json.Unmarshal([]byte(f.check(grantRequest("POST", "/api/ai", grant, f.owner), 201)), &resp); err != nil {
 		t.Fatal(err)
@@ -72,6 +72,9 @@ func TestAIToolBoundaries(t *testing.T) {
 		}
 		if strings.Contains(tool.required, "session_id") {
 			args["session_id"] = "visible"
+		}
+		if tool.name == "get_log" {
+			args["log_id"] = 1
 		}
 		if tool.name == "get_report_results" {
 			args["report_id"] = 1

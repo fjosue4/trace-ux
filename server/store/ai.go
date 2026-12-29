@@ -33,6 +33,7 @@ type AIRead struct {
 	Kind        string `json:"kind"`
 	Source      string `json:"source"`
 	Service     string `json:"service"`
+	LogID       int64  `json:"log_id"`
 	ServiceID   int64  `json:"service_id"`
 	Environment string `json:"environment"`
 	Version     string `json:"version"`
@@ -141,6 +142,13 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 		q = `SELECT id AS service_id,name AS service FROM services WHERE site_id=?`
 		search("name")
 		q += " ORDER BY name COLLATE NOCASE,id"
+	case "get_log":
+		if !logs || !slices.Contains(allowed, "log_details") || in.LogID <= 0 {
+			return nil, errors.New("log details access required")
+		}
+		q, args = aiLogQuery(tool, AIRead{Site: in.Site, LogID: in.LogID})
+		// This is a single row. The requested window applies to its diagnostics.
+		in.Offset = 0
 	case "search_logs", "get_session_logs", "get_frequent_errors":
 		if !logs {
 			return nil, errors.New("log access required")

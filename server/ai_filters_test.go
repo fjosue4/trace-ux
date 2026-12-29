@@ -178,3 +178,80 @@ func TestAIFilterScopes(t *testing.T) {
 		f.rpc(tc.token, "tools/call", object{"name": tc.tool, "arguments": tc.args}, true)
 	}
 }
+
+func TestAILogDetailPermissionAndRedaction(t *testing.T) {
+	f := newGrantFixture(t)
+	_, err := f.s.store.DB.Exec(`
+ INSERT INTO sites(id,name,site_key,created_at) VALUES(2,'other','other',1);
+ INSERT INTO services(id,site_id,name,key_hash,key_prefix,key_suffix,created_at) VALUES
+ (1,1,'Mail','hash1','confidential','confidential',1),(2,2,'Other','hash2','','',1);
+ INSERT INTO logs(id,site_id,service_id,timestamp_ms,severity,message,extra,created_at) VALUES
+ (12,1,1,unixepoch()*1000,'warn','blocked','{"can_auto_respond":false,"channel":"email","customer":{"name":"confidential"},"order":{"total":"confidential"},"pipeline_log":[{"block_reason":"policy","text":"test@confidential.com","api_key":"confidential"}]}',1),
+ (13,2,2,unixepoch()*1000,'warn','confidential','{"channel":"confidential"}',1);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.check(grantRequest("POST", "/api/ai", strings.Replace(grantBody, `"sessions"`, `"log_details"`, 1), f.owner), 400)
+	limited := f.issueScopes("logs")
+	full := f.issueScopes("logs", "log_details")
+	for _, tok := range []string{limited, full} {
+		list := f.rpc(tok, "tools/list", nil, false)
+		if strings.Contains(list, `"get_log"`) != (tok == full) {
+			t.Fatal(list)
+		}
+		r := f.readRows(tok, "search_logs", object{"site_id": 1}, 1)[0]
+		if r["log_url"] != grantOrigin+"/logs/log/12" || r["extra"] != nil || r["has_extra"] != float64(1) {
+			t.Fatal(r)
+		}
+	}
+	f.rpc(limited, "tools/call", object{"name": "get_log", "arguments": object{"site_id": 1, "log_id": 12}}, true)
+	f.rpc(full, "tools/call", object{"name": "get_log", "arguments": object{"site_id": 1}}, true)
+	f.readRows(full, "get_log", object{"site_id": 1, "log_id": 13}, 0)
+	r := f.readRows(full, "get_log", object{"site_id": 1, "log_id": 12, "limit": 2}, 1)[0]
+	if r["next_offset"] != float64(2) || r["omitted_fields"] != true || r["log_url"] != grantOrigin+"/logs/log/12" {
+		t.Fatal(r)
+	}
+	items := r["extra"].([]any)
+	if items[0].(object)["value"] != false || items[1].(object)["value"] != "email" {
+		t.Fatal(items)
+	}
+	r = f.readRows(full, "get_log", object{"site_id": 1, "log_id": 12, "offset": 2}, 1)[0]
+	items = r["extra"].([]any)
+	if len(items) != 2 || items[0].(object)["value"] != "policy" || items[1].(object)["value"] != "[redacted]" || r["next_offset"] != nil {
+		t.Fatal(r)
+	}
+}
+
+func TestAILogDetailChunks(t *testing.T) {
+	message := strings.Repeat("x", 1020) + " tux_svc_confidential " + strings.Repeat("é", 600)
+	raw := `{"pipeline_log":"[{\"block_reason\":\"policy\",\"api-key\":\"confidential\"}]","purchase":{"id":"confidential"}}`
+	var text, reason string
+	for offset := 0; offset < 10; offset++ {
+		row := object{"raw_extra": raw, "raw_message": message}
+		aiLogDetails(row, offset, 1)
+		if strings.Contains(aiOutput([]object{row}), "confidential") || row["raw_extra"] != nil || row["raw_message"] != nil {
+			t.Fatal("private field leaked")
+		}
+		if offset == 0 {
+			text = row["message"].(string)
+		}
+		item := row["extra"].([]object)[0]
+		switch item["path"] {
+		case "extra.pipeline_log[0].block_reason":
+			reason = item["value"].(string)
+		case "message_continued":
+			text += item["value"].(string)
+		default:
+			t.Fatal(item)
+		}
+		if row["next_offset"] == nil {
+			break
+		}
+		if row["next_offset"] != offset+1 {
+			t.Fatal("bad offset")
+		}
+	}
+	if reason != "policy" || text != diagnosticText(message) {
+		t.Fatal("missing or corrupt diagnostics")
+	}
+}

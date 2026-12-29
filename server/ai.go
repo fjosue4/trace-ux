@@ -62,6 +62,21 @@ type aiAPI struct {
 
 type object = map[string]any
 
+// EnsureAdmin creates the first user in an empty users table. The last admin
+// cannot be deleted, so a replacement named admin cannot inherit user ID 1.
+// Check both identity and current role. A pending OAuth code is not a token,
+// but a refreshable grant is still live between access token renewals.
+const aiCanDisable = `(
+ EXISTS (SELECT 1 FROM users WHERE id=? AND id=1 AND username COLLATE BINARY='admin' AND role='admin')
+ OR NOT EXISTS (
+   SELECT 1 FROM ai_grants WHERE issuer=? AND expires>unixepoch() AND code_hash IS NULL
+   AND ((access_hash IS NOT NULL AND access_until>unixepoch()) OR refresh_hash IS NOT NULL)
+ ))`
+
+// A grant or token request may have started before a pause or domain change.
+// Check again inside the write statement. No settings row means legacy config.
+const aiOriginStillEnabled = `NOT EXISTS (SELECT 1 FROM ai_settings WHERE id=1 AND origin<>?)`
+
 func (s *Server) aiRoutes(mux *http.ServeMux) {
 	// Each request gets an immutable origin. Keep rate limits across toggles.
 	var current atomic.Pointer[aiAPI]
@@ -101,7 +116,7 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 			next(w, r)
 		})
 	}
-	mux.HandleFunc("PUT /api/ai/settings", dashboard(s.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /api/ai/settings", dashboard(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Enabled *bool `json:"enabled"`
 		}
@@ -124,10 +139,19 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 			writeErr(w, 409, "Turn off AI connections before changing the dashboard domain.")
 			return
 		}
-		_, err := s.store.DB.ExecContext(r.Context(), `INSERT INTO ai_settings(id,origin) VALUES(1,?)
-            ON CONFLICT(id) DO UPDATE SET origin=excluded.origin`, origin)
+		// Authorize and write atomically, even if the Settings tab is stale.
+		res, err := s.store.DB.ExecContext(r.Context(), `INSERT INTO ai_settings(id,origin)
+            SELECT 1,? WHERE ?<>'' OR `+aiCanDisable+`
+            ON CONFLICT(id) DO UPDATE SET origin=excluded.origin`, origin, origin, currentUser(r).ID, next.origin)
 		if err != nil {
 			aiFailure(w)
+			return
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			aiFailure(w)
+			return
+		} else if n != 1 {
+			writeErr(w, 403, "Only the original admin account can turn off AI connections while a token is active.")
 			return
 		}
 		if next.origin != origin {
@@ -137,7 +161,7 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 			current.Store(&next)
 		}
 		writeJSON(w, 200, object{"enabled": origin != ""})
-	})))
+	}))
 	// Users can revoke dormant connections even when the server is paused.
 	mux.HandleFunc("DELETE /api/ai/{id}", dashboard(a.revoke))
 
@@ -224,6 +248,12 @@ func (s *aiAPI) aiList(w http.ResponseWriter, r *http.Request) {
 	}
 	settings := object{"enabled": s.origin != "", "grants": list, "secure_cookies": s.cfg != nil && s.cfg.SecureCookies}
 	if s.origin != "" {
+		var canDisable bool
+		if err := s.store.DB.QueryRowContext(r.Context(), "SELECT "+aiCanDisable, uid, s.origin).Scan(&canDisable); err != nil {
+			aiFailure(w)
+			return
+		}
+		settings["can_disable"] = canDisable
 		settings["endpoint"] = s.origin + "/mcp"
 		settings["clients"] = aiClients
 	}
@@ -285,12 +315,16 @@ func (a *aiAPI) create(w http.ResponseWriter, r *http.Request) {
 		accessHash = aiHash(raw)
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if len(in.Scopes) > 6 || len(in.Name) < 1 || len(in.Name) > 64 || len(in.Sites) < 1 || len(in.Sites) > 100 || len(in.Scopes) < 1 || in.Days < 1 || in.Days > 90 {
+	if len(in.Scopes) > 7 || len(in.Name) < 1 || len(in.Name) > 64 || len(in.Sites) < 1 || len(in.Sites) > 100 || len(in.Scopes) < 1 || in.Days < 1 || in.Days > 90 {
 		writeErr(w, 400, "choose a name, 1–100 sites, permissions and 1–90 days")
 		return
 	}
+	if slices.Contains(in.Scopes, "log_details") && !slices.Contains(in.Scopes, "logs") {
+		writeErr(w, 400, "Log details requires Logs access")
+		return
+	}
 	for i, scope := range in.Scopes {
-		if slices.Contains(in.Scopes[:i], scope) || !slices.Contains([]string{"sessions", "logs", "performance", "tickets", "feedback", "analytics"}, scope) {
+		if slices.Contains(in.Scopes[:i], scope) || !slices.Contains([]string{"sessions", "logs", "log_details", "performance", "tickets", "feedback", "analytics"}, scope) {
 			writeErr(w, 400, "invalid permission")
 			return
 		}
@@ -313,13 +347,13 @@ func (a *aiAPI) create(w http.ResponseWriter, r *http.Request) {
 	// Recheck identity under the write lock to serialize with password/role changes.
 	res, err := tx.ExecContext(ctx, `INSERT INTO ai_grants(id,user_id,name,scopes,issuer,client,redirect,challenge,code_hash,access_hash,created,expires,access_until)
  SELECT ?,id,?,?,?,?,?,?,?,?,?,?,? FROM users WHERE id=? AND password_hash=? AND role=?
- AND (SELECT count(*) FROM ai_grants WHERE user_id=?)<30`, id, in.Name, strings.Join(in.Scopes, " "), a.origin, auth.Get("client_id"), auth.Get("redirect_uri"), auth.Get("code_challenge"), codeHash, accessHash, now, expires, expires, uid, u.PasswordHash, currentUser(r).Role, uid)
+ AND (SELECT count(*) FROM ai_grants WHERE user_id=?)<30 AND `+aiOriginStillEnabled, id, in.Name, strings.Join(in.Scopes, " "), a.origin, auth.Get("client_id"), auth.Get("redirect_uri"), auth.Get("code_challenge"), codeHash, accessHash, now, expires, expires, uid, u.PasswordHash, currentUser(r).Role, uid, a.origin)
 	if err != nil {
 		aiFailure(w)
 		return
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
-		writeErr(w, 409, "account changed or 30 connections reached")
+		writeErr(w, 409, "account or AI settings changed, or 30 connections reached")
 		return
 	}
 	for _, site := range in.Sites {

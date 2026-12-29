@@ -13,7 +13,7 @@ export type AIGrant = {
 
 export type AIConfig = { grants: AIGrant[]; secure_cookies: boolean } & (
   | { enabled: false }
-  | { enabled: true; endpoint: string; clients: Record<string, { name: string; redirect: string }> }
+  | { enabled: true; can_disable: boolean; endpoint: string; clients: Record<string, { name: string; redirect: string }> }
 );
 
 type GrantRequest = {
