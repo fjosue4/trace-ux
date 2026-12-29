@@ -83,8 +83,8 @@ func (a *aiAPI) exchange(w http.ResponseWriter, r *http.Request) {
 	// One atomic compare-and-swap consumes the code or rotates the refresh
 	// token. Neither operation can extend the original user-approved lifetime.
 	query := `UPDATE ai_grants SET access_hash=?,refresh_hash=?,access_until=min(expires,unixepoch()+3600),code_hash=NULL
- WHERE issuer=? AND client=? AND redirect=? AND expires>unixepoch() `
-	args := []any{aiHash(access), aiHash(refresh), a.origin, name, c.Redirect}
+ WHERE issuer=? AND client=? AND redirect=? AND expires>unixepoch() AND ` + aiOriginStillEnabled + " "
+	args := []any{aiHash(access), aiHash(refresh), a.origin, name, c.Redirect, a.origin}
 	switch f.Get("grant_type") {
 	case "authorization_code":
 		if f.Get("redirect_uri") != c.Redirect || !aiVerifier.MatchString(f.Get("code_verifier")) {

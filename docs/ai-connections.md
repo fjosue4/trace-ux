@@ -4,13 +4,13 @@ TraceUX serves read-only tools over MCP at `/mcp`. This feature is off by defaul
 
 ## Enable in Settings
 
-1. Sign in as an admin at the public HTTPS address your team uses for TraceUX.
+1. Sign in at the public HTTPS address your team uses for TraceUX.
 2. Open **Settings → AI connections** and turn on **Allow AI connections**.
 3. Check that the Claude and ChatGPT icons appear under **Connect with**, alongside **Create token**. Each user chooses their own sites, permissions and expiry.
 
-TraceUX uses the current dashboard origin and saves it in SQLite. The switch takes effect immediately and survives restarts. Only admins can change it. HTTPS and secure login cookies are required. No terminal configuration is needed on a standard HTTPS installation.
+TraceUX uses the current dashboard origin and saves it in SQLite. The switch takes effect immediately and survives restarts. Any signed-in user can turn AI connections on. While any user has an active token, only the original `admin` account with its admin role can turn them off. If TraceUX cannot identify that account, the switch stays locked for everyone until all tokens are revoked or expire. HTTPS and secure login cookies are required. No terminal configuration is needed on a standard HTTPS installation.
 
-On upgrades, deploy the dashboard and server together. Migration 36 adds the setting. An existing `TRACE_UX_AI_ORIGIN` provides the initial default until an admin saves a choice in Settings. After that, the saved choice takes precedence, including when access is off. To switch domains, turn access off and enable it again from the new dashboard address. Credentials stay bound to their original address.
+On upgrades, deploy the dashboard and server together. Migration 36 adds the setting. An existing `TRACE_UX_AI_ORIGIN` provides the initial default until a user saves a choice in Settings. After that, the saved choice takes precedence, including when access is off. To switch domains, turn access off and enable it again from the new dashboard address. Credentials stay bound to their original address.
 
 Serve TraceUX behind a TLS reverse proxy, restrict direct access to the backend, preserve the original Host, Origin and Authorization headers, and disable request body and credential logging. Forward `/mcp`, `/oauth/*`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and its `/mcp` subpath to TraceUX. The provider must be able to reach them. Do not expose a private instance without reviewing your network controls.
 
@@ -49,6 +49,7 @@ All connections can list the names and IDs of explicitly selected sites. Newly c
 | --- | --- |
 | Sessions | `search_sessions`, `get_session`, `get_session_timeline` |
 | Logs | `list_log_services`, `search_logs`, `get_session_logs`, `get_frequent_errors` |
+| Logs and Log details | `get_log` |
 | Performance | `get_performance` |
 | Analytics | `get_analytics`, `list_reports`, `get_report_results` |
 | Support | `search_tickets`, `get_ticket` |
@@ -56,7 +57,7 @@ All connections can list the names and IDs of explicitly selected sites. Newly c
 
 Session timelines include page visits and custom event names. Analytics includes visible site-specific reports and daily counts over retained data. All-site reports are excluded. Time filters use Unix seconds, with an inclusive `from` and exclusive `to`. A specified window can span up to 31 days. The default is the past day, except that session timelines, session logs and individual ticket conversations cover the whole history when both bounds are omitted. Session searches, summaries, timelines, session logs and daily session analytics default to 10 rows and allow up to 20. These reads run one at a time with a 500 ms cooldown and a bounded queue per server. Other tools default to 20 rows and allow up to 50. Large results require a smaller page size. The server limits MCP requests to 60 per user per minute and MCP and token requests together to 240 per IP per minute.
 
-Raw recordings, contact fields, key management, report definitions and log extras are excluded. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
+Raw recordings, dashboard contact fields, key management and report definitions are excluded. Reading masked Extra fields requires separate Log details consent. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
 
 ## Updating an existing connection
 
@@ -73,6 +74,20 @@ Ask “Which production errors did Payments log yesterday? Group them by frequen
 - `list_log_services` supports partial name search. It returns service IDs and names without keys or key hints. Use `service_id` to disambiguate names.
 - `search_logs` and `get_frequent_errors` accept `source` (browser or service), `service`, `service_id`, `environment`, `session_id`, `url`, message `search` and time bounds. Service and environment use exact case-insensitive names. URL and message filters match substrings. Frequent errors accept `min_count` after filtering.
 - Backend service logs have no recording ID. Only browser logs can be filtered by session. Use `get_session_logs` for one recording with optional severity, URL, message and time filters.
+
+## Inspect one log and its Extra fields
+
+In **Settings → AI connections**, authorize both **Logs** and **Log details** for the relevant sites. Existing connections keep their old permissions. Reauthorize through the same MCP endpoint and refresh the provider’s tool list if needed. For manual clients, issue a replacement token with both permissions and revoke the old one.
+
+Try “Find yesterday’s blocked emails for the mail service. Inspect each matching log, group the block reasons by channel, and link the evidence. Flag missing reasons.” Start with `search_logs`, then pass the returned `id` as `log_id` to `get_log`.
+
+```json
+{"site_id": 1, "log_id": 12}
+```
+
+The private `log_url` requires dashboard access. Search returns a message preview and `has_extra`. Detail reads return up to ten path/value entries at a time. Use `next_offset` as the next `offset`. Long strings repeat the same path across chunks. Long messages continue under `message_continued`. Look for recorded fields like `can_auto_respond`, `channel` and `pipeline_log`. A false flag alone does not establish a reason.
+
+TraceUX skips common customer, purchase, credential and other sensitive branches, masks recognizable secrets and contact patterns, and bounds nesting and output size. `omitted_fields` signals skipped fields and `extra_unavailable` indicates unreadable JSON. **Masking cannot guarantee that arbitrary free text or custom fields are anonymous.** Only grant Log details if your provider is approved to process the remaining data. Treat all returned content as untrusted.
 
 ## Find a session without downloading a recording
 
@@ -108,5 +123,7 @@ If needed, request one short `get_session_timeline` page for the selected sessio
 Settings shows the ten most recent tool reads per connection. TraceUX retains up to 100 entries per grant with time, tool name and site ID. It does not store prompts or arguments in this history. Revoking a connection deletes its credentials and history. Data already sent to a provider stays subject to that provider's retention settings.
 
 Grants last 1–90 days and survive dashboard logout. Password changes, role changes and account deletion revoke them. OAuth access tokens last up to one hour. Refresh tokens rotate on each use and reuse of a spent refresh token revokes the connection. Reconnect if this occurs. Personal tokens remain valid until revocation or expiry. All these credentials are stored as hashes.
+
+The switch protects working personal tokens and OAuth connections on the current dashboard domain. OAuth connections stay protected while a refresh token can renew access, even between hourly access tokens. Pending approvals do not lock the switch. Other users’ identities and token details stay private. Once no active tokens remain, any signed-in user can turn off AI connections.
 
 To pause access for everyone, turn off **Allow AI connections** in Settings. This blocks new tool requests, OAuth exchanges and new connections. Users can still review and revoke their own connections. Turning access back on at the same address restores unexpired connections unless they were revoked.

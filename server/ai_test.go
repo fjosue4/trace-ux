@@ -220,6 +220,7 @@ func TestAIOAuthConsentAndRotation(t *testing.T) {
 		t.Fatal("missing code")
 	}
 	f.bearer(code, 401)
+	f.canDisable(f.other, true) // A pending OAuth code is not a usable token.
 	meta := f.check(grantRequest("GET", "/.well-known/oauth-protected-resource/mcp", "", ""), 200)
 	if !strings.Contains(meta, grantOrigin+"/mcp") {
 		t.Fatal("invalid resource metadata")
@@ -261,6 +262,7 @@ func TestAIOAuthConsentAndRotation(t *testing.T) {
 	access := pair.Access
 	refresh := pair.Refresh
 	f.bearer(access, 200)
+	f.canDisable(f.other, false)
 	f.bearer(refresh, 401)
 	form = url.Values{"client_id": {grantClient}, "grant_type": {"refresh_token"}, "refresh_token": {refresh}}
 	form.Set("client_id", "https://chatgpt.com/oauth/client.json")
@@ -285,11 +287,14 @@ func TestAIOAuthConsentAndRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.bearer(newAccess, 401)
+	f.canDisable(f.other, false) // A working refresh token keeps the connection active.
+	f.check(toggleAI(f.other, false), 403)
 	form.Set("refresh_token", pair.Refresh)
 	if err := f.s.store.UpdateUserRole(f.ownerID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	exchange(form, 400)
+	f.canDisable(f.other, true)
 }
 
 func TestAIOptInConfiguration(t *testing.T) {
@@ -353,10 +358,47 @@ func TestAIChatGPTBinding(t *testing.T) {
 	create(400)
 }
 
+func toggleAI(cookie string, enabled bool) *http.Request {
+	body := `{"enabled":false}`
+	if enabled {
+		body = `{"enabled":true}`
+	}
+	return grantRequest("PUT", "/api/ai/settings", body, cookie)
+}
+
+func (f *grantFixture) canDisable(cookie string, want bool) {
+	f.t.Helper()
+	var result struct {
+		CanDisable *bool `json:"can_disable"`
+	}
+	body := f.check(grantRequest("GET", "/api/ai", "", cookie), 200)
+	if json.Unmarshal([]byte(body), &result) != nil || result.CanDisable == nil || *result.CanDisable != want {
+		f.t.Fatalf("want can_disable=%v, got %s", want, body)
+	}
+}
+
 func TestAIAdminSwitch(t *testing.T) {
-	f := newGrantFixture(t)
-	f.s.cfg.AIOrigin = ""
-	f.h = f.s.routes()
+	s, _ := newTestServer(t)
+	s.cfg.SecureCookies = true
+	if err := s.store.EnsureAdmin("test-password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.CreateSite("test", "https://test.example"); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := s.store.CreateAuthSession(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := s.store.CreateUser("viewer", "unused", "viewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.store.CreateAuthSession(viewer.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &grantFixture{t: t, s: s, h: s.routes(), owner: admin, other: other, ownerID: 1}
 	settings := func(enabled bool) {
 		t.Helper()
 		var out struct {
@@ -368,23 +410,15 @@ func TestAIAdminSwitch(t *testing.T) {
 			t.Fatal(body)
 		}
 	}
-	toggle := func(cookie string, enabled bool) *http.Request {
-		body := `{"enabled":false}`
-		if enabled {
-			body = `{"enabled":true}`
-		}
-		return grantRequest("PUT", "/api/ai/settings", body, cookie)
-	}
 	settings(false)
-	f.check(toggle("", true), 401)
-	f.check(toggle(f.owner, true), 403)
+	f.check(toggleAI("", true), 401)
 	for _, header := range []string{"Origin", "X-TraceUX-AI"} {
-		r := toggle(f.other, true)
+		r := toggleAI(f.other, true)
 		r.Header.Del(header)
 		f.check(r, 403)
 	}
 	for _, bad := range []string{"http://trace.example", "https://evil.example", "null"} {
-		r := toggle(f.other, true)
+		r := toggleAI(f.other, true)
 		r.Header.Set("Origin", bad)
 		f.check(r, 403)
 	}
@@ -392,20 +426,30 @@ func TestAIAdminSwitch(t *testing.T) {
 		f.check(grantRequest("PUT", "/api/ai/settings", body, f.other), 400)
 	}
 	f.s.cfg.SecureCookies = false
-	f.check(toggle(f.other, true), 403)
+	f.check(toggleAI(f.other, true), 403)
 	f.s.cfg.SecureCookies = true
 	settings(false)
-	f.check(toggle(f.other, true), 200)
+	f.check(toggleAI(f.other, true), 200)
 	settings(true)
 	token := f.issue()
 	f.bearer(token, 200)
 	f.h = f.s.routes()
 	settings(true)
 	f.bearer(token, 200)
-	f.check(toggle(f.owner, false), 403)
-	f.check(toggle(f.other, false), 200)
+	f.canDisable(f.owner, true)
+	f.canDisable(f.other, false)
+	f.check(toggleAI(f.other, false), 403)
+	f.bearer(token, 200)
+	f.check(toggleAI(f.owner, false), 200)
 	settings(false)
 	f.bearer(token, 404)
+	// Simulate a create handler that captured the enabled origin before the pause.
+	stale := &aiAPI{Server: s, origin: grantOrigin}
+	w := httptest.NewRecorder()
+	s.auth(stale.create)(w, grantRequest("POST", "/api/ai", grantBody, f.owner))
+	if w.Code != 409 {
+		t.Fatalf("stale settings allowed grant creation: %d", w.Code)
+	}
 	f.check(grantRequest("POST", "/oauth/token", "", ""), 404)
 	f.check(grantRequest("POST", "/api/ai", grantBody, f.owner), 404)
 	f.check(grantRequest("GET", "/.well-known/oauth-authorization-server", "", ""), 404)
@@ -415,14 +459,63 @@ func TestAIAdminSwitch(t *testing.T) {
 	f.h = f.s.routes()
 	settings(false)
 	f.bearer(token, 404)
-	f.check(toggle(f.other, true), 200)
+	f.check(toggleAI(f.other, true), 200)
 	f.bearer(token, 200)
-	f.check(toggle(f.other, false), 200)
+	f.check(toggleAI(f.owner, false), 200)
 	var list struct{ Grants []struct{ ID string } }
 	if err := json.Unmarshal([]byte(f.check(grantRequest("GET", "/api/ai", "", f.owner), 200)), &list); err != nil || len(list.Grants) != 1 {
 		t.Fatal("paused grant missing")
 	}
 	f.check(grantRequest("DELETE", "/api/ai/"+list.Grants[0].ID, "", f.owner), 200)
-	f.check(toggle(f.other, true), 200)
+	f.check(toggleAI(f.other, true), 200)
 	f.bearer(token, 401)
+	f.canDisable(f.other, true)
+}
+
+func TestAIProtectsActiveConnectionsAcrossUsers(t *testing.T) {
+	f := newGrantFixture(t)
+	// This fixture has a viewer with ID 1 and a different administrator.
+	f.canDisable(f.owner, true)
+	f.check(toggleAI(f.owner, false), 200)
+	f.check(toggleAI(f.owner, true), 200)
+	f.canDisable(f.other, true)
+	token := f.issue()
+	f.canDisable(f.owner, false)
+	f.canDisable(f.other, false)
+	f.check(toggleAI(f.owner, false), 403)
+	f.check(toggleAI(f.other, false), 403)
+	f.bearer(token, 200)
+	// Recreating the name on another account cannot recover the override.
+	u, err := f.s.store.CreateUser("admin", "unused", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := f.s.store.CreateAuthSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.canDisable(replacement, false)
+	f.check(toggleAI(replacement, false), 403)
+	other := f.check(grantRequest("GET", "/api/ai", "", f.other), 200)
+	if !strings.Contains(other, `"grants":[]`) {
+		t.Fatal("another user's token was disclosed")
+	}
+	if _, err := f.s.store.DB.Exec("UPDATE ai_grants SET expires=unixepoch()"); err != nil {
+		t.Fatal(err)
+	}
+	f.canDisable(f.other, true)
+	f.check(toggleAI(f.other, false), 200)
+	f.check(toggleAI(f.owner, true), 200)
+	f.issue()
+	f.issue()
+	var grants struct{ Grants []struct{ ID string } }
+	if json.Unmarshal([]byte(f.check(grantRequest("GET", "/api/ai", "", f.owner), 200)), &grants) != nil || len(grants.Grants) != 2 {
+		t.Fatal("missing grant")
+	}
+	f.check(grantRequest("DELETE", "/api/ai/"+grants.Grants[0].ID, "", f.owner), 200)
+	f.canDisable(f.owner, false)
+	f.check(toggleAI(f.other, false), 403)
+	f.check(grantRequest("DELETE", "/api/ai/"+grants.Grants[1].ID, "", f.owner), 200)
+	f.canDisable(f.owner, true)
+	f.check(toggleAI(f.owner, false), 200)
 }

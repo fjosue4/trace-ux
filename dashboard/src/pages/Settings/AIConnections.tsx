@@ -18,6 +18,7 @@ import './AIConnections.scss';
 const scopes = [
   ['sessions', 'Sessions and navigation'],
   ['logs', 'Log messages, errors and session IDs'],
+  ['log_details', 'Log details (requires Logs). Share masked Extra fields and pipeline diagnostics. Free text may contain sensitive data.'],
   ['performance', 'Endpoint performance'],
   ['analytics', 'Daily session and page counts, visible site reports and counts'],
   ['tickets', 'Support conversations'],
@@ -102,6 +103,7 @@ export function AIConnections({ authorization }: { authorization?: string }) {
       if (next.enabled) setSites(await api.listSites());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not change AI access. Reload to check the current setting.');
+      setRefresh((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -115,12 +117,13 @@ export function AIConnections({ authorization }: { authorization?: string }) {
   }, []);
 
   if (!config) return error ? <Notice tone="error" floating={false}>{error}</Notice> : null;
-  const admin = user.role === 'admin' && !consent;
+  const showSwitch = !consent && !creating && !secret;
+  const locked = config.enabled && !config.can_disable;
   const secure = window.location.protocol === 'https:' && config.secure_cookies;
   const sameDomain = config.enabled && config.endpoint === window.location.origin + '/mcp';
   const client = consent && config.enabled ? parseClient(authorization, config.clients, config.endpoint) : null;
   if (consent && !config.enabled) {
-    return <Notice tone="warn">An administrator has disabled AI connections on this server.</Notice>;
+    return <Notice tone="warn">AI connections are off. Enable them in Settings and start the connection again.</Notice>;
   }
   if (!user.id || (consent && (!client || !sameDomain))) {
     return <Notice tone="error" floating={false}>Invalid connection request. Start again from your trusted connector on the configured TraceUX domain.</Notice>;
@@ -133,6 +136,7 @@ export function AIConnections({ authorization }: { authorization?: string }) {
     try {
       await api.revokeAIConnection(revoke.id);
       setConfig((c) => c ? { ...c, grants: c.grants.filter((g) => g.id !== revoke.id) } : c);
+      setRefresh((n) => n + 1);
       setRevoke(undefined);
     } catch {
       setRevoke(undefined);
@@ -151,21 +155,20 @@ export function AIConnections({ authorization }: { authorization?: string }) {
           <h3>{client ? `Connect ${client.name} as ${user.username}` : 'AI connections'}</h3>
           <Badge tone="neutral">Read only</Badge>
         </div>
-        {admin && !creating && !secret && (
+        {showSwitch && (
           <Switch checked={config.enabled} onChange={toggle} label="Allow AI connections"
-            disabled={busy || !secure} />
+            disabled={busy || !secure || locked} />
         )}
       </div>
-      {admin && !creating && !secret && (
+      {showSwitch && (
         <p className="small muted">
           {!secure ? 'Open the dashboard over HTTPS with secure login cookies to manage AI access.'
+            : locked ? <>Only the original <strong>admin</strong> account can turn this off while anyone has an active token. You can still revoke your own connections.</>
             : config.enabled ? 'Turning this off pauses AI access for everyone. Users can still revoke connections below.'
             : <>Allow all users to connect assistants at <code>{window.location.origin}</code>. Unexpired connections for this address will resume.</>}
         </p>
       )}
-      {!config.enabled ? (
-        !admin && <p className="small muted">An administrator has disabled AI connections on this server.</p>
-      ) : !sameDomain ? (
+      {!config.enabled ? null : !sameDomain ? (
         <Notice tone="warn">Open TraceUX at <code>{new URL(config.endpoint).origin}</code> to connect an assistant.</Notice>
       ) : client ? (
         <p className="small">Only approve a connection you started. You will return to <code>{client.redirect}</code>.</p>
@@ -375,8 +378,8 @@ function GrantForm({ userId, sites, client, authorization, onCancel, onCreated }
         <legend className="field-label">Allow access to</legend>
         {scopes.map(([scope, label]) => (
           <label key={scope} className="row small">
-            <input type="checkbox" checked={allowed.includes(scope)} onChange={(e) =>
-              setAllowed(e.target.checked ? [...allowed, scope] : allowed.filter((item) => item !== scope))} />
+            <input type="checkbox" disabled={scope === 'log_details' && !allowed.includes('logs')} checked={allowed.includes(scope)} onChange={(e) =>
+              setAllowed(e.target.checked ? [...allowed, scope] : allowed.filter((item) => item !== scope && !(scope === 'logs' && item === 'log_details')))} />
             {label}
           </label>
         ))}

@@ -330,7 +330,7 @@ No external database, no queue, no other services — SQLite lives in `/var/lib/
 | `TRACE_UX_RESET_ADMIN`   | —         | `1` = re-point `admin` at `TRACE_UX_PASSWORD` on boot |
 | `TRACE_UX_DATA`          | `./data`  | Data dir (SQLite db, users, auth secret)              |
 | `TRACE_UX_ADDR`          | `:8080`   | Listen address                                        |
-| `TRACE_UX_AI_ORIGIN` | unset | Optional initial HTTPS origin for [AI connections](docs/ai-connections.md). A saved admin setting takes precedence. |
+| `TRACE_UX_AI_ORIGIN` | unset | Optional initial HTTPS origin for [AI connections](docs/ai-connections.md). A saved dashboard setting takes precedence. |
 | `TRACE_UX_SECURE_COOKIES`| `1`       | Set `0` only for local HTTP development               |
 | `TRACE_UX_TRUSTED_PROXIES`| —        | Comma-separated proxy CIDRs allowed to supply XFF      |
 | `TRACE_UX_RETENTION_DAYS`| `90`      | Auto-delete sessions older than this                  |
@@ -440,7 +440,7 @@ The dashboard supports real accounts; the **admin** (the `TRACE_UX_PASSWORD` acc
 
 ### Read-only AI connections
 
-As an admin, open **Settings → AI connections** on your public HTTPS dashboard and turn on **Allow AI connections**. TraceUX saves the setting immediately. Under **Connect with**, select the Claude or ChatGPT logo. Use the browser setup or open a prefilled desktop prompt. Choose sites, permissions and expiration in TraceUX. OAuth handles credentials automatically. Settings also offers manual token creation, recent activity and revocation. Agents can [search session summaries](docs/ai-connections.md#find-a-session-without-downloading-a-recording) before requesting individual timeline pages.
+Any signed-in user can turn on **Allow AI connections** under **Settings → AI connections** on the public HTTPS dashboard. While a token is active, only the original `admin` account can turn it off. Once all tokens are revoked or expired, anyone signed in can turn it off. Under **Connect with**, select the Claude or ChatGPT logo. Use the browser setup or open a prefilled desktop prompt. Choose sites, permissions and expiration in TraceUX. OAuth handles credentials automatically. Settings also offers manual token creation, recent activity and revocation. With explicit **Logs** and **Log details** permission, agents can [inspect masked Extra fields and pipeline decisions](docs/ai-connections.md#inspect-one-log-and-its-extra-fields). Agents can [search session summaries](docs/ai-connections.md#find-a-session-without-downloading-a-recording) before requesting individual timeline pages.
 
 ## Tracking visitors & events
 
