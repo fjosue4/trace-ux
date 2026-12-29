@@ -5,23 +5,31 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 )
 
 // AIRead uses only fixed projections. Avoid the dashboard's full DTOs, which
 // can include site keys, contact details, replay payloads and log extras.
 type AIRead struct {
-	Site     int64  `json:"site_id"`
-	Session  string `json:"session_id"`
-	User     string `json:"user_id"`
-	Search   string `json:"search"`
-	Severity string `json:"severity"`
-	Report   int64  `json:"report_id"`
-	Ticket   int64  `json:"ticket_id"`
-	From     int64  `json:"from"`
-	To       int64  `json:"to"`
-	Limit    int    `json:"limit"`
-	Offset   int    `json:"offset"`
+	Site        int64  `json:"site_id"`
+	Session     string `json:"session_id"`
+	User        string `json:"user_id"`
+	Search      string `json:"search"`
+	Browser     string `json:"browser"`
+	OS          string `json:"os"`
+	Device      string `json:"device"`
+	Country     string `json:"country"`
+	MinDuration int64  `json:"min_duration_ms"`
+	ErrorsOnly  bool   `json:"errors_only"`
+	Severity    string `json:"severity"`
+	Report      int64  `json:"report_id"`
+	Ticket      int64  `json:"ticket_id"`
+	From        int64  `json:"from"`
+	To          int64  `json:"to"`
+	Limit       int    `json:"limit"`
+	Offset      int    `json:"offset"`
 }
 
 func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead) ([]map[string]any, error) {
@@ -33,8 +41,9 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 	// Resolve membership and data in one snapshot. A deleted site/user ID
 	// reused by SQLite can never restore a cascaded grant or membership.
 	var owner int64
-	err = tx.QueryRowContext(ctx, `SELECT user_id FROM ai_grants WHERE id=? AND access_hash=? AND access_until>unixepoch() AND expires>unixepoch()
- AND (?='list_sites' OR EXISTS(SELECT 1 FROM ai_sites WHERE grant_id=? AND site_id=?))`, grant, hash, tool, grant, in.Site).Scan(&owner)
+	var scopes string
+	err = tx.QueryRowContext(ctx, `SELECT user_id,scopes FROM ai_grants WHERE id=? AND access_hash=? AND access_until>unixepoch() AND expires>unixepoch()
+ AND (?='list_sites' OR EXISTS(SELECT 1 FROM ai_sites WHERE grant_id=? AND site_id=?))`, grant, hash, tool, grant, in.Site).Scan(&owner, &scopes)
 	if err != nil {
 		return nil, err
 	}
@@ -46,24 +55,15 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 		q = `SELECT s.id AS site_id,s.name FROM ai_sites a JOIN sites s ON s.id=a.site_id WHERE a.grant_id=? ORDER BY s.id`
 		args = []any{grant}
 	case "search_sessions", "get_session":
-		q = `SELECT s.id AS session_id,s.started_at,s.last_seen,` + sessionDurationExprQualified + ` AS duration_ms,
- s.browser,s.os,s.device,s.country,s.page_count,substr(s.initial_url,1,512) AS page FROM sessions s WHERE s.site_id=?`
-		if tool == "get_session" {
-			q += " AND s.id=?"
-			args = append(args, in.Session)
-		} else {
-			q += " AND " + sessionListableQualified + " AND s.started_at>=? AND s.started_at<?"
-			args = append(args, in.From, in.To)
-			if in.User != "" {
-				q += " AND s.user_id=?"
-				args = append(args, in.User)
-			}
-			q += " ORDER BY s.started_at DESC,s.id DESC"
+		logs := slices.Contains(strings.Fields(scopes), "logs")
+		if in.ErrorsOnly && !logs {
+			return nil, errors.New("log access required")
 		}
+		q, args = aiSessionQuery(ctx, tx, in, logs)
 	case "get_session_timeline":
 		q = `SELECT p.entered_at*1000 AS timestamp_ms,'page' AS kind,substr(p.url,1,512) AS page,'' AS action
  FROM pages p JOIN sessions s ON s.id=p.session_id WHERE s.site_id=? AND s.id=?
- UNION ALL SELECT e.ts,'action','',substr(e.name,1,256) FROM custom_events e JOIN sessions s ON s.id=e.session_id
+ UNION ALL SELECT e.ts,'action','',substr(trim(e.name || ' ' || e.track_id),1,256) FROM custom_events e JOIN sessions s ON s.id=e.session_id
  WHERE s.site_id=? AND s.id=? ORDER BY timestamp_ms`
 		args = append(args, in.Session, in.Site, in.Session)
 	case "search_logs", "get_session_logs", "get_frequent_errors":

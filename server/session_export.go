@@ -178,7 +178,7 @@ func (s *Server) handleDownloadSessionExport(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer file.Close()
-	serveSessionExport(w, r, id, file)
+	s.serveSessionExport(w, r, id, file)
 }
 
 func (s *Server) handleCancelSessionExport(w http.ResponseWriter, r *http.Request) {
@@ -259,7 +259,7 @@ func (s *Server) handleExportSession(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	serveSessionExport(w, r, r.PathValue("id"), file)
+	s.serveSessionExport(w, r, r.PathValue("id"), file)
 }
 
 func sessionExportError(err error) string {
@@ -332,12 +332,74 @@ func (w *sessionExportWriter) Write(data []byte) (int, error) {
 	return n, err
 }
 
-func serveSessionExport(w http.ResponseWriter, r *http.Request, id string, file *os.File) {
+const sessionDownloadRate = 2 << 20 // bytes per second across this server
+
+// Wrap the response rather than the seekable file so ServeContent keeps
+// range support. Hide ReaderFrom so sendfile cannot bypass the shared cap.
+type pacedExportWriter struct {
+	http.ResponseWriter
+	server *Server
+	ctx    context.Context
+}
+
+func (w pacedExportWriter) Write(p []byte) (int, error) {
+	written := 0
+	for len(p) > 0 {
+		if err := w.ctx.Err(); err != nil {
+			return written, err
+		}
+		size := min(len(p), 32<<10)
+		s := w.server
+		s.exportMu.Lock()
+		start := time.Now()
+		if s.exportNextWrite.After(start) {
+			start = s.exportNextWrite
+		}
+		s.exportNextWrite = start.Add(time.Second * time.Duration(size) / sessionDownloadRate)
+		s.exportMu.Unlock()
+		if delay := time.Until(start); delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-w.ctx.Done():
+				return written, w.ctx.Err()
+			}
+		}
+		// A paced download may exceed the default 60s request deadline.
+		// Keep the idle timeout for a stalled downstream client.
+		_ = http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Now().Add(time.Minute))
+		n, err := w.ResponseWriter.Write(p[:size])
+		written += n
+		if err != nil {
+			return written, err
+		}
+		if n != size {
+			return written, io.ErrShortWrite
+		}
+		p = p[size:]
+	}
+	return written, nil
+}
+
+func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id string, file *os.File) {
+	s.exportMu.Lock()
+	if s.exportDownloads >= maxSessionExportJobs {
+		s.exportMu.Unlock()
+		w.Header().Set("Retry-After", "5")
+		writeErr(w, http.StatusTooManyRequests, "too many active downloads; retry shortly")
+		return
+	}
+	s.exportDownloads++
+	s.exportMu.Unlock()
+	defer func() {
+		s.exportMu.Lock()
+		s.exportDownloads--
+		s.exportMu.Unlock()
+	}()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
 		"filename": "traceux-session-" + id + ".json",
 	}))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "", time.Time{}, file)
+	http.ServeContent(pacedExportWriter{w, s, r.Context()}, r, "", time.Time{}, file)
 }

@@ -36,11 +36,13 @@ type Server struct {
 	indexMu    sync.Mutex
 	indexCache map[string]cachedIndex
 
-	exportMu      sync.Mutex
-	exportBusy    bool
-	exportClosed  bool
-	exportJobs    map[string]*sessionExportJob
-	exportWorkers sync.WaitGroup
+	exportMu        sync.Mutex
+	exportBusy      bool
+	exportClosed    bool
+	exportJobs      map[string]*sessionExportJob
+	exportWorkers   sync.WaitGroup
+	exportDownloads int
+	exportNextWrite time.Time
 
 	// Last time each user/device was written to user_activity, so a burst of
 	// requests costs one write a minute.
