@@ -22,6 +22,28 @@ type AIRead struct {
 	Device      string `json:"device"`
 	Country     string `json:"country"`
 	MinDuration int64  `json:"min_duration_ms"`
+	MaxDuration int64  `json:"max_duration_ms"`
+	MinPages    int64  `json:"min_pages"`
+	MaxPages    int64  `json:"max_pages"`
+	URL         string `json:"url"`
+	EntryURL    string `json:"entry_url"`
+	ExitURL     string `json:"exit_url"`
+	Action      string `json:"action"`
+	LogSearch   string `json:"log_search"`
+	Kind        string `json:"kind"`
+	Source      string `json:"source"`
+	Service     string `json:"service"`
+	ServiceID   int64  `json:"service_id"`
+	Environment string `json:"environment"`
+	Version     string `json:"version"`
+	MinCount    int64  `json:"min_count"`
+	MinErrors   int64  `json:"min_errors"`
+	MinLatency  int64  `json:"min_latency_ms"`
+	Status      string `json:"status"`
+	Author      string `json:"author"`
+	Survey      string `json:"survey_id"`
+	Campaign    int64  `json:"campaign_id"`
+	Rating      *int64 `json:"rating"`
 	ErrorsOnly  bool   `json:"errors_only"`
 	Severity    string `json:"severity"`
 	Report      int64  `json:"report_id"`
@@ -50,67 +72,132 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 
 	var q string
 	args := []any{in.Site}
+	allowed := strings.Fields(scopes)
+	sessions, logs := slices.Contains(allowed, "sessions"), slices.Contains(allowed, "logs")
+	// All expressions below are server constants. Only bound values come from MCP.
+	equal := func(column, value string) {
+		if value != "" {
+			q += " AND " + column + "=?"
+			args = append(args, value)
+		}
+	}
+	search := func(column string) {
+		if in.Search != "" {
+			q += " AND instr(lower(" + column + "),lower(?))>0"
+			args = append(args, in.Search)
+		}
+	}
+	window := func(column string, scale int64) {
+		if in.To != 0 {
+			q += " AND " + column + ">=? AND " + column + "<?"
+			args = append(args, in.From*scale, in.To*scale)
+		}
+	}
+	if in.Session != "" && !sessions && (tool == "search_tickets" || tool == "get_feedback") {
+		return nil, errors.New("session access required")
+	}
+	// Ticket and feedback session references can outlive their recordings.
+	// Only expose links for same-site sessions with an active sessions grant.
+	sessionColumn := func(alias string) string {
+		if !sessions {
+			return ""
+		}
+		return ",(SELECT s.id FROM sessions s WHERE s.id=" + alias + ".session_id AND s.site_id=" + alias + ".site_id) AS session_id"
+	}
+	filterSession := func(alias string) {
+		if in.Session != "" {
+			equal(alias+".session_id", in.Session)
+			q += " AND EXISTS(SELECT 1 FROM sessions s WHERE s.id=" + alias + ".session_id AND s.site_id=" + alias + ".site_id)"
+		}
+	}
 	switch tool {
 	case "list_sites":
-		q = `SELECT s.id AS site_id,s.name FROM ai_sites a JOIN sites s ON s.id=a.site_id WHERE a.grant_id=? ORDER BY s.id`
+		q = `SELECT s.id AS site_id,s.name FROM ai_sites a JOIN sites s ON s.id=a.site_id WHERE a.grant_id=?`
 		args = []any{grant}
+		search("s.name")
+		q += " ORDER BY s.id"
 	case "search_sessions", "get_session":
-		logs := slices.Contains(strings.Fields(scopes), "logs")
-		if in.ErrorsOnly && !logs {
-			return nil, errors.New("log access required")
+		if !sessions || (!logs && (in.ErrorsOnly || in.LogSearch != "" || in.Severity != "")) {
+			return nil, errors.New("missing session or log permission")
 		}
 		q, args = aiSessionQuery(ctx, tx, in, logs)
 	case "get_session_timeline":
-		q = `SELECT p.entered_at*1000 AS timestamp_ms,'page' AS kind,substr(p.url,1,512) AS page,'' AS action
+		if !sessions {
+			return nil, errors.New("session access required")
+		}
+		q = `SELECT * FROM (SELECT s.id AS session_id,p.entered_at*1000 AS timestamp_ms,'page' AS kind,` + aiPage("p.url") + ` AS page,'' AS action
  FROM pages p JOIN sessions s ON s.id=p.session_id WHERE s.site_id=? AND s.id=?
- UNION ALL SELECT e.ts,'action','',substr(trim(e.name || ' ' || e.track_id),1,256) FROM custom_events e JOIN sessions s ON s.id=e.session_id
- WHERE s.site_id=? AND s.id=? ORDER BY timestamp_ms`
+ UNION ALL SELECT s.id,e.ts,'action','',substr(trim(e.name || ' ' || e.track_id),1,256) FROM custom_events e JOIN sessions s ON s.id=e.session_id
+ WHERE s.site_id=? AND s.id=?) WHERE 1=1`
 		args = append(args, in.Session, in.Site, in.Session)
+		equal("kind", in.Kind)
+		window("timestamp_ms", 1000)
+		search("page||action")
+		q += " ORDER BY timestamp_ms,kind,page,action"
+	case "list_log_services":
+		if !logs {
+			return nil, errors.New("log access required")
+		}
+		q = `SELECT id AS service_id,name AS service FROM services WHERE site_id=?`
+		search("name")
+		q += " ORDER BY name COLLATE NOCASE,id"
 	case "search_logs", "get_session_logs", "get_frequent_errors":
-		q = `SELECT id,timestamp_ms,severity,session_id,substr(message,1,1024) AS message FROM logs WHERE site_id=?`
-		if tool == "get_frequent_errors" {
-			q = `SELECT substr(message,1,256) AS message_prefix,count(*) AS occurrences,max(timestamp_ms) AS latest_ms FROM logs WHERE site_id=? AND severity='error'`
+		if !logs {
+			return nil, errors.New("log access required")
 		}
-		if tool == "get_session_logs" {
-			q += " AND session_id=?"
-			args = append(args, in.Session)
-		} else {
-			q += " AND timestamp_ms>=? AND timestamp_ms<?"
-			args = append(args, in.From*1000, in.To*1000)
-		}
-		if in.Severity != "" {
-			q += " AND severity=?"
-			args = append(args, in.Severity)
-		}
-		if in.Search != "" {
-			q += " AND instr(lower(message),lower(?))>0"
-			args = append(args, in.Search)
-		}
-		if tool == "get_frequent_errors" {
-			q += " GROUP BY 1 ORDER BY occurrences DESC,latest_ms DESC,message_prefix"
-		} else {
-			q += " ORDER BY timestamp_ms DESC,id DESC"
-		}
+		q, args = aiLogQuery(tool, in)
 	case "get_performance":
-		q = `SELECT substr(endpoint,1,512) AS endpoint,service,environment,sum(request_count) AS requests,
+		q = `SELECT ` + aiPage("endpoint") + ` AS endpoint,service,environment,sum(request_count) AS requests,
  sum(error_count) AS errors,round(1.0*sum(duration_sum_ms)/nullif(sum(request_count),0),2) AS mean_ms,
- max(max_duration_ms) AS max_ms FROM performance_metrics WHERE site_id=? AND bucket_start>=? AND bucket_start<?
- GROUP BY endpoint,service,environment ORDER BY requests DESC,endpoint,service,environment`
-		args = append(args, in.From, in.To)
+ max(max_duration_ms) AS max_ms FROM performance_metrics WHERE site_id=?`
+		window("bucket_start", 1)
+		equal("service COLLATE NOCASE", in.Service)
+		equal("environment COLLATE NOCASE", in.Environment)
+		equal("version", in.Version)
+		search(aiPage("endpoint"))
+		q += " GROUP BY endpoint,service,environment HAVING requests>=? AND errors>=? AND max_ms>=? ORDER BY requests DESC,endpoint,service,environment"
+		args = append(args, in.MinCount, in.MinErrors, in.MinLatency)
 	case "search_tickets":
-		q = `SELECT id AS ticket_id,substr(subject,1,256) AS subject,status,updated_at,message_count FROM tickets
- WHERE site_id=? AND updated_at>=? AND updated_at<? AND instr(lower(subject),lower(?))>0 ORDER BY updated_at DESC,id DESC`
-		args = append(args, in.From, in.To, in.Search)
+		q = `SELECT t.id AS ticket_id,substr(t.subject,1,256) AS subject,t.status,t.archived_at,t.updated_at,t.message_count` + sessionColumn("t") + ` FROM tickets t WHERE t.site_id=?`
+		window("t.updated_at", 1)
+		search("t.subject")
+		if in.Status == "archived" {
+			q += " AND t.archived_at>0"
+		} else if in.Status != "" {
+			q += " AND t.archived_at=0"
+			equal("t.status", in.Status)
+		}
+		filterSession("t")
+		q += " ORDER BY t.updated_at DESC,t.id DESC"
 	case "get_ticket":
-		q = `SELECT m.created_at,m.author,substr(m.body,1,1024) AS body FROM ticket_messages m JOIN tickets t ON t.id=m.ticket_id
- WHERE t.site_id=? AND t.id=? ORDER BY m.created_at,m.id`
+		q = `SELECT m.created_at,m.author,substr(m.body,1,1024) AS body` + sessionColumn("t") + ` FROM ticket_messages m JOIN tickets t ON t.id=m.ticket_id
+ WHERE t.site_id=? AND t.id=?`
 		args = append(args, in.Ticket)
+		equal("m.author", in.Author)
+		window("m.created_at", 1)
+		search("substr(m.body,1,1024)")
+		q += " ORDER BY m.created_at,m.id"
 	case "get_feedback":
-		q = `SELECT rating,substr(comment,1,1024) AS comment,created_at FROM feedback WHERE site_id=? AND created_at>=? AND created_at<? ORDER BY created_at DESC,id DESC`
-		args = append(args, in.From, in.To)
+		q = `SELECT f.id,f.survey_id,f.campaign_id,f.rating,substr(f.comment,1,1024) AS comment,f.created_at` + sessionColumn("f") + ` FROM feedback f WHERE f.site_id=?`
+		window("f.created_at", 1)
+		search("substr(f.comment,1,1024)")
+		equal("f.survey_id", in.Survey)
+		filterSession("f")
+		if in.Campaign > 0 {
+			q += " AND f.campaign_id=?"
+			args = append(args, in.Campaign)
+		}
+		if in.Rating != nil {
+			q += " AND f.rating=?"
+			args = append(args, *in.Rating)
+		}
+		q += " ORDER BY f.created_at DESC,f.id DESC"
 	case "list_reports":
-		q = `SELECT r.id,r.name,r.source,r.updated_at FROM analyze_reports r WHERE r.site_id=? AND ` + analyzeReadable + ` ORDER BY r.updated_at DESC,r.id DESC`
+		q = `SELECT r.id,r.name,r.source,r.updated_at FROM analyze_reports r WHERE r.site_id=? AND ` + analyzeReadable
 		args = append(args, owner)
+		search("r.name")
+		equal("r.source", in.Source)
+		q += " ORDER BY r.updated_at DESC,r.id DESC"
 	case "get_report_results":
 		var raw string
 		err = tx.QueryRowContext(ctx, `SELECT r.definition FROM analyze_reports r WHERE r.id=? AND r.site_id=? AND `+analyzeReadable, in.Report, in.Site, owner).Scan(&raw)
@@ -130,11 +217,14 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 		default:
 			return nil, errors.New("invalid report source")
 		}
-		q = `WITH counts(day,n) AS (` + q + `) SELECT strftime('%Y-%m-%d',day*86400,'unixepoch') AS day_utc,n AS occurrences FROM counts ORDER BY day DESC`
+		q = `WITH counts(day,n) AS (` + q + `) SELECT strftime('%Y-%m-%d',day*86400,'unixepoch') AS day_utc,n AS occurrences FROM counts WHERE n>=? ORDER BY day DESC`
+		args = append(args, in.MinCount)
 	case "get_analytics":
 		q = `SELECT strftime('%Y-%m-%d',s.started_at,'unixepoch') AS day_utc,count(*) AS sessions,sum(s.page_count) AS pages
- FROM sessions s WHERE s.site_id=? AND s.started_at>=? AND s.started_at<? AND ` + sessionListableQualified + ` GROUP BY 1 ORDER BY 1 DESC`
+ FROM sessions s WHERE s.site_id=? AND s.started_at>=? AND s.started_at<? AND ` + sessionListableQualified
 		args = append(args, in.From, in.To)
+		q, args = aiSessionDimensions(q, args, in)
+		q += " GROUP BY 1 ORDER BY 1 DESC"
 	default:
 		return nil, errors.New("unknown tool")
 	}

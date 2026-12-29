@@ -1,5 +1,4 @@
 import { FormEvent, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../../api';
 import { useAuth } from '../../../auth/auth';
 
@@ -8,8 +7,6 @@ export function useLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { onSignIn } = useAuth();
 
   async function submit(e: FormEvent) {
@@ -18,8 +15,8 @@ export function useLogin() {
     setError('');
     try {
       const res = await api.login(username.trim() || 'admin', password);
-      onSignIn(res.user); // shell (sidebar) appears without a refresh
-      if (pathname !== '/oauth/authorize') navigate('/');
+      // App redirects /login to Sites and resumes protected routes in place.
+      onSignIn(res.user);
     } catch {
       setError('Wrong username or password.');
     } finally {

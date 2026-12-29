@@ -26,6 +26,7 @@ export default function App() {
   const navigate = useNavigate();
   const auth = useMemo(() => ({ onSignIn: (u: CurrentUser) => setUser(u) }), []);
   const isAuthorization = location.pathname === '/oauth/authorize';
+  const isReplay = /^\/replay\/[A-Za-z0-9_-]{1,64}$/.test(location.pathname);
   const isLogin = location.pathname === '/login';
   const isPublicShare = location.pathname.startsWith('/share/');
 
@@ -44,9 +45,9 @@ export default function App() {
     if (!checked) return <Loading />;
     if (isPublicShare) return <Outlet />;
     if (isLogin) return user ? <Navigate to="/sites" replace /> : <Outlet />;
-    // Keep the authorization request on this exact route through sign-in.
+    // Keep OAuth requests and private replay links on their exact routes through sign-in.
     // Never accept a caller-controlled login return URL.
-    if (!user && isAuthorization) return <Login />;
+    if (!user && (isAuthorization || isReplay)) return <Login />;
     if (!user) return <Navigate to="/login" replace />;
     return (
       <div className="app">
