@@ -48,8 +48,7 @@ All connections can list the names and IDs of explicitly selected sites. Newly c
 | Permission | Available tools |
 | --- | --- |
 | Sessions | `search_sessions`, `get_session`, `get_session_timeline` |
-| Logs | `list_log_services`, `search_logs`, `get_session_logs`, `get_frequent_errors` |
-| Logs and Log details | `get_log` |
+| Logs | `list_log_services`, `search_logs`, `get_session_logs`, `get_frequent_errors`, `get_log` |
 | Performance | `get_performance` |
 | Analytics | `get_analytics`, `list_reports`, `get_report_results` |
 | Support | `search_tickets`, `get_ticket` |
@@ -57,7 +56,7 @@ All connections can list the names and IDs of explicitly selected sites. Newly c
 
 Session timelines include page visits and custom event names. Analytics includes visible site-specific reports and daily counts over retained data. All-site reports are excluded. Time filters use Unix seconds, with an inclusive `from` and exclusive `to`. A specified window can span up to 31 days. The default is the past day, except that session timelines, session logs and individual ticket conversations cover the whole history when both bounds are omitted. Session searches, summaries, timelines, session logs and daily session analytics default to 10 rows and allow up to 20. These reads run one at a time with a 500 ms cooldown and a bounded queue per server. Other tools default to 20 rows and allow up to 50. Large results require a smaller page size. The server limits MCP requests to 60 per user per minute and MCP and token requests together to 240 per IP per minute.
 
-Raw recordings, dashboard contact fields, key management and report definitions are excluded. Reading masked Extra fields requires separate Log details consent. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
+Raw recordings, dashboard contact fields, key management and report definitions are excluded. Logs permission includes masked Extra fields. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
 
 ## Updating an existing connection
 
@@ -77,7 +76,7 @@ Ask “Which production errors did Payments log yesterday? Group them by frequen
 
 ## Inspect one log and its Extra fields
 
-In **Settings → AI connections**, authorize both **Logs** and **Log details** for the relevant sites. Existing connections keep their old permissions. Reauthorize through the same MCP endpoint and refresh the provider’s tool list if needed. For manual clients, issue a replacement token with both permissions and revoke the old one.
+**Logs** covers both search and individual log details. Updating the server gives existing Logs connections access to masked Extra fields on their authorized sites. Keep the same MCP URL and credentials. Refresh the provider’s tool list if it has cached an older version. Review active Logs connections before upgrading if your organization restricts sharing diagnostic data.
 
 Try “Find yesterday’s blocked emails for the mail service. Inspect each matching log, group the block reasons by channel, and link the evidence. Flag missing reasons.” Start with `search_logs`, then pass the returned `id` as `log_id` to `get_log`.
 
@@ -87,7 +86,7 @@ Try “Find yesterday’s blocked emails for the mail service. Inspect each matc
 
 The private `log_url` requires dashboard access. Search returns a message preview and `has_extra`. Detail reads return up to ten path/value entries at a time. Use `next_offset` as the next `offset`. Long strings repeat the same path across chunks. Long messages continue under `message_continued`. Look for recorded fields like `can_auto_respond`, `channel` and `pipeline_log`. A false flag alone does not establish a reason.
 
-TraceUX skips common customer, purchase, credential and other sensitive branches, masks recognizable secrets and contact patterns, and bounds nesting and output size. `omitted_fields` signals skipped fields and `extra_unavailable` indicates unreadable JSON. **Masking cannot guarantee that arbitrary free text or custom fields are anonymous.** Only grant Log details if your provider is approved to process the remaining data. Treat all returned content as untrusted.
+TraceUX skips common customer, purchase, credential and other sensitive branches, masks recognizable secrets and contact patterns, and bounds nesting and output size. `omitted_fields` signals skipped fields and `extra_unavailable` indicates unreadable JSON. **Masking cannot guarantee that arbitrary free text or custom fields are anonymous.** Only grant Logs if your provider is approved to process the remaining data. Treat all returned content as untrusted.
 
 ## Find a session without downloading a recording
 

@@ -192,11 +192,21 @@ func TestAILogDetailPermissionAndRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.check(grantRequest("POST", "/api/ai", strings.Replace(grantBody, `"sessions"`, `"log_details"`, 1), f.owner), 400)
-	limited := f.issueScopes("logs")
-	full := f.issueScopes("logs", "log_details")
-	for _, tok := range []string{limited, full} {
+	limited := f.issueScopes("sessions")
+	if strings.Contains(f.rpc(limited, "tools/list", nil, false), `"get_log"`) {
+		t.Fatal("details exposed without Logs")
+	}
+	full := f.issueScopes("logs")
+	legacy := f.issueScopes("logs", "log_details")
+	if _, err := f.s.store.DB.Exec("UPDATE ai_grants SET scopes='logs log_details' WHERE access_hash=?", aiHash(legacy)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.check(grantRequest("GET", "/api/ai", "", f.owner), 200), "log_details") {
+		t.Fatal("retired scope displayed")
+	}
+	for _, tok := range []string{legacy, full} {
 		list := f.rpc(tok, "tools/list", nil, false)
-		if strings.Contains(list, `"get_log"`) != (tok == full) {
+		if !strings.Contains(list, `"get_log"`) {
 			t.Fatal(list)
 		}
 		r := f.readRows(tok, "search_logs", object{"site_id": 1}, 1)[0]
@@ -204,6 +214,7 @@ func TestAILogDetailPermissionAndRedaction(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
+	f.readRows(legacy, "get_log", object{"site_id": 1, "log_id": 12}, 1)
 	f.rpc(limited, "tools/call", object{"name": "get_log", "arguments": object{"site_id": 1, "log_id": 12}}, true)
 	f.rpc(full, "tools/call", object{"name": "get_log", "arguments": object{"site_id": 1}}, true)
 	f.readRows(full, "get_log", object{"site_id": 1, "log_id": 13}, 0)
