@@ -18,24 +18,28 @@ An unauthenticated POST to `/mcp` should return HTTP 401 with a Bearer challenge
 
 ## Desktop or browser
 
-Select either logo to choose a setup method. **Open in desktop app** opens a draft in [Claude Desktop](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link) or [ChatGPT Desktop’s Codex composer](https://learn.chatgpt.com/docs/reference/commands). Review the draft before sending. It includes the public MCP address and asks the app to initiate OAuth, keep credentials private and verify the connection with `list_sites`. It contains no credentials. You can also expand **View or copy setup prompt**.
+Select the Claude or ChatGPT logo for numbered setup instructions. Expand **Desktop app and setup prompt** for an alternative. **Open in desktop app** opens a draft in [Claude Desktop](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link) or [ChatGPT Desktop’s Codex composer](https://learn.chatgpt.com/docs/reference/commands). Review the draft before sending. It includes the public MCP address and asks the app to initiate OAuth, keep credentials private and verify the connection with `list_sites`. It contains no credentials. Use **Copy** beside the draft to paste it manually.
 
-A desktop draft cannot install a connector or consent on your behalf. If the client cannot start OAuth or the desktop link does not open, choose **Open in browser**. The setup dialog stays available for this fallback.
+A desktop draft cannot install a connector or consent on your behalf. If the client cannot start OAuth or the desktop link does not open, follow the numbered web instructions above the desktop option.
 
 ## Connect with Claude
 
-1. Open **Settings → AI connections** and select the Claude icon under **Connect with**, then **Open in browser**. Only the connector name and MCP endpoint go into [Claude’s prefilled setup link](https://github.com/anthropics/claude-ai-mcp/issues/74).
+1. Open **Settings → AI connections** and select the Claude icon under **Connect with**, then **Claude Connectors**. If the form does not open, use **Customize → Connectors → Add → Custom → Web**. Only the connector name and MCP endpoint go into [Claude’s prefilled setup link](https://github.com/anthropics/claude-ai-mcp/issues/74).
 2. Verify your TraceUX domain in Claude. Use Claude’s published identity and OAuth. Confirm the connector and select **Connect** if prompted. Workspace policies may require an owner to add the connector first.
 3. On your TraceUX domain, check the account and callback, choose sites and data categories, set the lifetime and confirm your password. Approve only a connection you initiated. The provider handles tokens automatically.
 4. Ask Claude to list your authorized sites. If you enabled logs, try “Which errors occurred most often on my staging site in the last 24 hours?”
 
 ## ChatGPT and manual clients
 
-Select the ChatGPT icon under **Connect with**. Copy the server URL and select **Open in browser**. Use **+ → Add custom MCP server** to [add the URL to ChatGPT](https://developers.openai.com/plugins/quickstart), choose OAuth and approve access in TraceUX. Workspace and developer settings govern availability.
+Select the ChatGPT icon under **Connect with**. Copy the server URL and open **ChatGPT Plugins** on the web. Use **+ → Add custom MCP server** to [add the URL to ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server). Name it **TraceUX**, paste the URL into **Server URL**, and select OAuth with Client ID Metadata Document (CIMD) if prompted. Review the warning and select **Create as a plugin**. Install TraceUX from your personal plugins. Complete authorization in TraceUX when prompted. In chat, select **@TraceUX** and ask for your authorized sites. Workspace permissions govern availability.
 
 TraceUX pins the published Claude and ChatGPT client IDs and exact HTTPS callbacks. It supports authorization codes with S256 PKCE, issuer identification and public client authentication. It does not register arbitrary clients or fetch client-supplied metadata. Clients using a different callback or client ID will be rejected. See [OpenAI’s authentication guide](https://developers.openai.com/plugins/build/auth) and [Claude’s connector settings](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities).
 
 For other clients supporting private request headers, select **Create token**. Save the one-time credential securely and configure `Authorization: Bearer <token>` on requests to your own MCP URL. Never put a token into a prompt, URL, shared connector, or source control.
+
+## Connector icons
+
+TraceUX publishes PNG and SVG icons on the configured dashboard origin in MCP server and tool metadata for protocol 2025-11-25. The dashboard also serves a multi-size `/favicon.ico` and an Apple touch icon. Clients choose which icon to display. Some use a cached parent-domain favicon even when a server supplies its own logo.
 
 ## Access and limits
 

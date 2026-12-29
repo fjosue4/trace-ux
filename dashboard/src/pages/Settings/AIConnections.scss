@@ -42,17 +42,48 @@
   code { user-select: all; overflow-wrap: anywhere; min-width: 0; }
 }
 
-.ai-setup {
+.modal.ai-setup {
+  width: min(540px, 100%);
   max-height: calc(100dvh - 3rem);
   overflow-y: auto;
   min-width: 0;
-  &__option {
-    display: grid;
-    gap: 0.75rem;
-    p { margin: 0; }
-    a { text-decoration: none; }
-    summary { cursor: pointer; color: $muted; font-size: 0.85rem; }
-    details .ai-connections__copy { margin-top: 0.5rem; }
-    code { font: inherit; font-size: 0.85rem; }
+  .ai-connections__copy { margin-top: 0.35rem; }
+}
+
+.ai-setup__steps {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  counter-reset: setup;
+  li {
+    position: relative;
+    padding-left: 2rem;
+    line-height: 1.5;
+    counter-increment: setup;
+    &::before {
+      content: counter(setup);
+      position: absolute;
+      left: 0;
+      top: 0.05rem;
+      width: 1.35rem;
+      height: 1.35rem;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: $surface-3;
+      color: $ink;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
   }
+  a { color: $accent-strong; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+}
+
+.ai-setup__option {
+  summary { cursor: pointer; font-weight: 500; }
+  .stack { margin-top: 0.75rem; }
+  a { text-decoration: none; }
+  code { font: inherit; font-size: 0.85rem; }
 }
