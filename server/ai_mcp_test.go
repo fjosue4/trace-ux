@@ -37,6 +37,10 @@ func TestAIToolBoundaries(t *testing.T) {
 		_, err := db.Exec(`
  INSERT INTO services(id,site_id,name,key_hash,key_prefix,key_suffix,created_at) VALUES(?2,?2,?1,?1,'confidential','confidential',1);
  INSERT INTO sessions(id,site_id,started_at,last_seen,duration_ms,initial_url,user_id) VALUES(?1,?2,unixepoch(),unixepoch(),5000,'https://example.org/checkout?token=confidential','customer');
+ INSERT INTO ai_replay_state(session_id,status,generation) VALUES(?1,'ready','test');
+ INSERT INTO ai_replay_events(session_id,ordinal,timestamp_ms,kind,url,element,label,x,y,node_id) VALUES
+ (?1,0,unixepoch()*1000,'click','/checkout','button',?1,1,2,3),
+ (?1,1,unixepoch()*1000,'popup','/checkout','dialog',?1,0,0,4);
  INSERT INTO pages(session_id,idx,url,entered_at) VALUES(?1,0,'https://example.org/'||?1||'#confidential',unixepoch());
  INSERT INTO custom_events(session_id,ts,name) VALUES(?1,unixepoch()*1000,?1);
  INSERT INTO logs(site_id,session_id,client_seq,timestamp_ms,severity,message,extra,created_at) VALUES(?2,?1,1,unixepoch()*1000,'error',?1||' Bearer confidential a@example.org','confidential',unixepoch());

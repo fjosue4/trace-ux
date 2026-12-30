@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -102,6 +103,22 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 		}
 	}
 	current.Store(a)
+	var capacity func() bool
+	if s.cfg != nil && s.cfg.DataDir != "" {
+		dir, budget := s.cfg.DataDir, s.cfg.MaxDiskBytes
+		free := freeDiskBytes(filepath.Join(dir, "trace_ux.db"))
+		capacity = func() bool {
+			if bytes, ok := free(); ok && bytes < sessionExportDiskReserve {
+				return false
+			}
+			if budget == 0 {
+				return true
+			}
+			size, err := store.StoreSize(dir)
+			return err == nil && size < budget-budget/20
+		}
+	}
+	s.store.ConfigureAIReplay(a.origin, capacity)
 
 	mux.HandleFunc("GET /api/ai", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		current.Load().aiList(w, r)
@@ -159,6 +176,7 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 			next.paused = make(chan struct{})
 			next.origin = origin
 			current.Store(&next)
+			s.store.ConfigureAIReplay(origin, capacity)
 		}
 		writeJSON(w, 200, object{"enabled": origin != ""})
 	}))

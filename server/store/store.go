@@ -23,6 +23,9 @@ type Store struct {
 	// these readers run while a write is in progress.
 	readDB *sql.DB
 
+	replayMu     sync.Mutex
+	replayWorker *aiReplayWorker
+
 	searchMu    sync.Mutex
 	searchWake  chan struct{}
 	searchStop  chan struct{}
@@ -99,6 +102,7 @@ func secureStoreFiles(path string) error {
 }
 
 func (s *Store) Close() error {
+	s.ConfigureAIReplay("", nil)
 	s.stopWriteConnWatch()
 	if s.searchStop != nil {
 		close(s.searchStop)
@@ -847,6 +851,34 @@ var migrations = []string{
 		id INTEGER PRIMARY KEY CHECK (id=1),
 		origin TEXT NOT NULL
 	);
+	`,
+	// v37: derived click and popup evidence. No recording is opened during
+	// migration. Invalidating a session also invalidates an in-flight build.
+	`
+	CREATE TABLE IF NOT EXISTS ai_replay_state (
+		session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+		status TEXT NOT NULL,
+		generation TEXT NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS ai_replay_events (
+		session_id TEXT NOT NULL REFERENCES ai_replay_state(session_id) ON DELETE CASCADE,
+		ordinal INTEGER NOT NULL,
+		timestamp_ms INTEGER NOT NULL,
+		kind TEXT NOT NULL,
+		url TEXT NOT NULL,
+		element TEXT NOT NULL,
+		label TEXT NOT NULL,
+		x INTEGER NOT NULL,
+		y INTEGER NOT NULL,
+		node_id INTEGER NOT NULL,
+		PRIMARY KEY (session_id,ordinal)
+	) WITHOUT ROWID;
+	CREATE TRIGGER IF NOT EXISTS ai_replay_chunk_add AFTER INSERT ON chunks
+	BEGIN DELETE FROM ai_replay_state WHERE session_id=NEW.session_id; END;
+	CREATE TRIGGER IF NOT EXISTS ai_replay_chunk_change AFTER UPDATE OF data,seq,session_id ON chunks
+	BEGIN DELETE FROM ai_replay_state WHERE session_id IN (OLD.session_id,NEW.session_id); END;
+	CREATE TRIGGER IF NOT EXISTS ai_replay_chunk_remove AFTER DELETE ON chunks
+	BEGIN DELETE FROM ai_replay_state WHERE session_id=OLD.session_id; END;
 	`,
 }
 

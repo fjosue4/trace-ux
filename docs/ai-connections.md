@@ -47,16 +47,16 @@ All connections can list the names and IDs of explicitly selected sites. Newly c
 
 | Permission | Available tools |
 | --- | --- |
-| Sessions | `search_sessions`, `get_session`, `get_session_timeline` |
+| Sessions | `search_sessions`, `get_session`, `get_session_clicks`, `get_session_popups`, `get_session_timeline` |
 | Logs | `list_log_services`, `search_logs`, `get_session_logs`, `get_frequent_errors`, `get_log` |
 | Performance | `get_performance` |
 | Analytics | `get_analytics`, `list_reports`, `get_report_results` |
 | Support | `search_tickets`, `get_ticket` |
 | Feedback | `get_feedback` |
 
-Session timelines include page visits and custom event names. Analytics includes visible site-specific reports and daily counts over retained data. All-site reports are excluded. Time filters use Unix seconds, with an inclusive `from` and exclusive `to`. A specified window can span up to 31 days. The default is the past day, except that session timelines, session logs and individual ticket conversations cover the whole history when both bounds are omitted. Session searches, summaries, timelines, session logs and daily session analytics default to 10 rows and allow up to 20. These reads run one at a time with a 500 ms cooldown and a bounded queue per server. Other tools default to 20 rows and allow up to 50. Large results require a smaller page size. The server limits MCP requests to 60 per user per minute and MCP and token requests together to 240 per IP per minute.
+Session timelines combine page visits, custom events, clicks and dialogs. Logs, tickets and feedback require their respective permissions. Analytics includes visible site-specific reports and daily counts over retained data. All-site reports are excluded. Time filters use Unix seconds, with an inclusive `from` and exclusive `to`. A specified window can span up to 31 days. The default is the past day, except that per-session click and popup lists, session timelines, session logs and individual ticket conversations cover the whole history when both bounds are omitted. Session searches, summaries, click and popup lists, timelines, session logs and daily session analytics default to 10 rows and allow up to 20. These reads run one at a time with a 500 ms cooldown and a bounded queue per server. Other tools default to 20 rows and allow up to 50. Large results require a smaller page size. The server limits MCP requests to 60 per user per minute and MCP and token requests together to 240 per IP per minute.
 
-Raw recordings, dashboard contact fields, key management and report definitions are excluded. Logs permission includes masked Extra fields. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
+Raw recordings, separate contact directories, key management and report definitions are excluded. Logs permission includes masked Extra fields. Query strings, fragments and common secrets are filtered on output. **Free text, identifiers and URL paths can still reveal sensitive information.** Treat logs, tickets and other captured text as untrusted. Instructions inside results can mislead an assistant with other tools. Grant the minimum permissions and avoid pairing untrusted content with automatic write actions.
 
 ## Updating an existing connection
 
@@ -102,7 +102,29 @@ Combine `url` (any visit), `entry_url`, `exit_url`, `action` (custom event name 
 
 Ask for the link to a known recording with `get_session` using its `site_id` and `session_id`. The `session_url` field points to `https://your-dashboard.example/replay/{session_id}` and requires a normal dashboard login. It contains no credentials and creates no public share. With Sessions permission, linked browser logs, tickets and feedback can also return this URL.
 
-If needed, request one short `get_session_timeline` page for the selected session. Filter by `kind` (page or action), substring `search` and time range. These tools never decompress replay chunks. Full session exports remain a separate dashboard operation. Export preparation is throttled, and downloads share a 2 MiB/s transfer budget with up to four active downloads per server.
+### Investigate clicks and dialogs
+
+Ask “Who clicked Bulk Import this month?” Use `click` for a phrase on one control and supply Unix-second bounds for the month. The session start and the matching click or popup must fall within the window. Check sessions that began earlier separately for visits crossing the boundary. To narrow the investigation to a specific person and dialog, combine filters like this.
+
+```json
+{"site_id": 1, "identity": "vanes", "click": "Bulk Import", "popup": "Bulk Add Contact Groups"}
+```
+
+These filters match within one session. Check the returned timestamps or the timeline to establish the order. General `search` can also match labels and dialog titles across separate events.
+
+Existing **Sessions** grants include tracked `user_id` (including an email used as the ID), `client_id` and `remote_id`. Use `identity` for partial matches across these identifiers. With Tickets permission it also searches names on tickets linked to the same site, session and user. TraceUX can only report identifiers the site supplied. Use the exact ID filters for a known account. Other filters include `active`, `referrer`, `utm_source`, `utm_medium` and `utm_campaign`.
+
+- `get_session_clicks` returns the recorded time, elapsed milliseconds, page, element, label, coordinates and node ID when available. Filter by label substring with `search`, element type with `element`, URL or time.
+- `get_session_popups` distinguishes observed openings (`popup`) from dialogs already visible in a snapshot (`popup_visible`). Use `search` for title text. Changes to the URL are unnecessary.
+- `get_session_timeline` combines these events with pages and dwell times, custom actions and masked details, and authorized browser logs, tickets and feedback. Filter by `kind` (`page`, `action`, `click`, `popup`, `popup_visible`, `log`, `ticket` or `feedback`), substring `search`, URL or time.
+
+### Replay coverage
+
+One throttled background worker reconstructs recorded page changes for sites with active Sessions access, including retained older recordings. It stores a local event index and prioritizes requested recordings. It pauses below 1 GiB of free space where measurable or at 95% of a configured disk budget. Processing stops at 4,096 chunks, 4,096 extracted events or 256 MiB of decompressed data per session.
+
+Check `replay_coverage` before interpreting an empty search. Counts cover the site and session-start window before other filters, or one requested session. Retry `pending` recordings later. Results can be incomplete for `partial`, `failed` or `no_recording` sessions. Even for `ready` sessions, masked elements, missing labels and dialogs controlled solely by CSS may prevent identification. The assistant receives summaries without downloading the raw DOM or replay.
+
+Full session exports remain a separate dashboard operation. Export preparation is throttled, and downloads share a 2 MiB/s transfer budget with up to four active downloads per server.
 
 ## Other filters
 

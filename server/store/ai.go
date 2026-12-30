@@ -13,46 +13,58 @@ import (
 // AIRead uses only fixed projections. Avoid the dashboard's full DTOs, which
 // can include site keys, contact details, replay payloads and log extras.
 type AIRead struct {
-	Site        int64  `json:"site_id"`
-	Session     string `json:"session_id"`
-	User        string `json:"user_id"`
-	Search      string `json:"search"`
-	Browser     string `json:"browser"`
-	OS          string `json:"os"`
-	Device      string `json:"device"`
-	Country     string `json:"country"`
-	MinDuration int64  `json:"min_duration_ms"`
-	MaxDuration int64  `json:"max_duration_ms"`
-	MinPages    int64  `json:"min_pages"`
-	MaxPages    int64  `json:"max_pages"`
-	URL         string `json:"url"`
-	EntryURL    string `json:"entry_url"`
-	ExitURL     string `json:"exit_url"`
-	Action      string `json:"action"`
-	LogSearch   string `json:"log_search"`
-	Kind        string `json:"kind"`
-	Source      string `json:"source"`
-	Service     string `json:"service"`
-	LogID       int64  `json:"log_id"`
-	ServiceID   int64  `json:"service_id"`
-	Environment string `json:"environment"`
-	Version     string `json:"version"`
-	MinCount    int64  `json:"min_count"`
-	MinErrors   int64  `json:"min_errors"`
-	MinLatency  int64  `json:"min_latency_ms"`
-	Status      string `json:"status"`
-	Author      string `json:"author"`
-	Survey      string `json:"survey_id"`
-	Campaign    int64  `json:"campaign_id"`
-	Rating      *int64 `json:"rating"`
-	ErrorsOnly  bool   `json:"errors_only"`
-	Severity    string `json:"severity"`
-	Report      int64  `json:"report_id"`
-	Ticket      int64  `json:"ticket_id"`
-	From        int64  `json:"from"`
-	To          int64  `json:"to"`
-	Limit       int    `json:"limit"`
-	Offset      int    `json:"offset"`
+	Replay      *AIReplayCoverage `json:"-"`
+	Identity    string            `json:"identity"`
+	ClientID    string            `json:"client_id"`
+	RemoteID    string            `json:"remote_id"`
+	Referrer    string            `json:"referrer"`
+	UTMSource   string            `json:"utm_source"`
+	UTMMedium   string            `json:"utm_medium"`
+	UTMCampaign string            `json:"utm_campaign"`
+	Active      *bool             `json:"active"`
+	Click       string            `json:"click"`
+	Popup       string            `json:"popup"`
+	Element     string            `json:"element"`
+	Site        int64             `json:"site_id"`
+	Session     string            `json:"session_id"`
+	User        string            `json:"user_id"`
+	Search      string            `json:"search"`
+	Browser     string            `json:"browser"`
+	OS          string            `json:"os"`
+	Device      string            `json:"device"`
+	Country     string            `json:"country"`
+	MinDuration int64             `json:"min_duration_ms"`
+	MaxDuration int64             `json:"max_duration_ms"`
+	MinPages    int64             `json:"min_pages"`
+	MaxPages    int64             `json:"max_pages"`
+	URL         string            `json:"url"`
+	EntryURL    string            `json:"entry_url"`
+	ExitURL     string            `json:"exit_url"`
+	Action      string            `json:"action"`
+	LogSearch   string            `json:"log_search"`
+	Kind        string            `json:"kind"`
+	Source      string            `json:"source"`
+	Service     string            `json:"service"`
+	LogID       int64             `json:"log_id"`
+	ServiceID   int64             `json:"service_id"`
+	Environment string            `json:"environment"`
+	Version     string            `json:"version"`
+	MinCount    int64             `json:"min_count"`
+	MinErrors   int64             `json:"min_errors"`
+	MinLatency  int64             `json:"min_latency_ms"`
+	Status      string            `json:"status"`
+	Author      string            `json:"author"`
+	Survey      string            `json:"survey_id"`
+	Campaign    int64             `json:"campaign_id"`
+	Rating      *int64            `json:"rating"`
+	ErrorsOnly  bool              `json:"errors_only"`
+	Severity    string            `json:"severity"`
+	Report      int64             `json:"report_id"`
+	Ticket      int64             `json:"ticket_id"`
+	From        int64             `json:"from"`
+	To          int64             `json:"to"`
+	Limit       int               `json:"limit"`
+	Offset      int               `json:"offset"`
 }
 
 func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead) ([]map[string]any, error) {
@@ -111,6 +123,11 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 			q += " AND EXISTS(SELECT 1 FROM sessions s WHERE s.id=" + alias + ".session_id AND s.site_id=" + alias + ".site_id)"
 		}
 	}
+	if sessions && (tool == "search_sessions" || tool == "get_session" || tool == "get_session_clicks" || tool == "get_session_popups" || tool == "get_session_timeline") {
+		if err := s.aiReplayCoverage(ctx, tx, in); err != nil {
+			return nil, err
+		}
+	}
 	switch tool {
 	case "list_sites":
 		q = `SELECT s.id AS site_id,s.name FROM ai_sites a JOIN sites s ON s.id=a.site_id WHERE a.grant_id=?`
@@ -121,20 +138,15 @@ func (s *Store) AIQuery(ctx context.Context, grant, hash, tool string, in AIRead
 		if !sessions || (!logs && (in.ErrorsOnly || in.LogSearch != "" || in.Severity != "")) {
 			return nil, errors.New("missing session or log permission")
 		}
-		q, args = aiSessionQuery(ctx, tx, in, logs)
-	case "get_session_timeline":
-		if !sessions {
+		q, args = aiSessionQuery(ctx, tx, in, logs, slices.Contains(allowed, "tickets"), slices.Contains(allowed, "feedback"))
+	case "get_session_timeline", "get_session_clicks", "get_session_popups":
+		if !sessions || in.Session == "" {
 			return nil, errors.New("session access required")
 		}
-		q = `SELECT * FROM (SELECT s.id AS session_id,p.entered_at*1000 AS timestamp_ms,'page' AS kind,` + aiPage("p.url") + ` AS page,'' AS action
- FROM pages p JOIN sessions s ON s.id=p.session_id WHERE s.site_id=? AND s.id=?
- UNION ALL SELECT s.id,e.ts,'action','',substr(trim(e.name || ' ' || e.track_id),1,256) FROM custom_events e JOIN sessions s ON s.id=e.session_id
- WHERE s.site_id=? AND s.id=?) WHERE 1=1`
-		args = append(args, in.Session, in.Site, in.Session)
-		equal("kind", in.Kind)
-		window("timestamp_ms", 1000)
-		search("page||action")
-		q += " ORDER BY timestamp_ms,kind,page,action"
+		if (in.Kind == "log" && !logs) || (in.Kind == "ticket" && !slices.Contains(allowed, "tickets")) || (in.Kind == "feedback" && !slices.Contains(allowed, "feedback")) {
+			return nil, errors.New("missing activity permission")
+		}
+		q, args = aiActivityQuery(tool, in, allowed)
 	case "list_log_services":
 		if !logs {
 			return nil, errors.New("log access required")
