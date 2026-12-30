@@ -16,7 +16,7 @@ import { Field, Input, Select } from '../../components/ui/fields';
 import './AIConnections.scss';
 
 const scopes = [
-  ['sessions', 'Sessions and navigation'],
+  ['sessions', 'Sessions, tracked user and account IDs (including email), pages, clicks and dialogs'],
   ['logs', 'Logs, session IDs, masked Extra fields and pipeline diagnostics'],
   ['performance', 'Endpoint performance'],
   ['analytics', 'Daily session and page counts, visible site reports and counts'],
